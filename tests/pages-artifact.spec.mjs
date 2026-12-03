@@ -232,7 +232,7 @@ test.describe('built routing payloads', () => {
         await page.waitForFunction(() => typeof currentlyLoadedMapId !== 'undefined' && currentlyLoadedMapId === 'The-Port-City-of-Stomion');
         expect(new URL(page.url()).searchParams.get('view')).toBe(shareUrl.searchParams.get('view'));
         await page.locator('#toggle-sidebar-btn').click();
-        await page.getByRole('button', { name: 'Load map: Astrousia', exact: true }).click();
+        await page.locator('#map-list').getByRole('button', { name: 'Astrousia', exact: true }).click();
         await page.waitForFunction(() => currentlyLoadedMapId === 'Astrousia');
         expect(new URL(page.url()).hash).toContain('Astrousia');
         expect(errors).toEqual([]);
