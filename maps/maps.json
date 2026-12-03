@@ -67,113 +67,128 @@
   {
     "id": "IRL Old Maps",
     "order": 2,
-    "name": "Development & Archive Maps",
-    "selectorDescription": "Archive of older development maps and early Hiraeth drafts.",
+    "name": "Archive",
+    "selectorDescription": "Hand-drawn maps, early digital maps, and recent development maps.",
     "type": "folder"
   },
   {
-    "id": "DEV-2025-08-Fair-Content",
+    "id": "OLD-Oldlins",
     "order": 0,
     "parentId": "IRL Old Maps",
-    "name": "DEV-2025-08-Fair-Content",
-    "dataUrl": "maps/DEV-2025-08-Fair-Content.json"
-  },
-  {
-    "id": "OLD-Oldlins",
-    "order": 1,
-    "parentId": "IRL Old Maps",
-    "name": "Oldlin",
-    "dataUrl": "maps/OLD-Oldlins.json"
+    "name": "Oldlin (2014)",
+    "dataUrl": "maps/OLD-Oldlins.json",
+    "group": "Hand Drawn"
   },
   {
     "id": "OLD-Fair",
-    "order": 2,
+    "order": 1,
     "parentId": "IRL Old Maps",
-    "name": "Fair",
-    "dataUrl": "maps/OLD-Fair.json"
+    "name": "Fair (2015)",
+    "dataUrl": "maps/OLD-Fair.json",
+    "group": "Hand Drawn"
   },
   {
     "id": "OLD-CONT",
-    "order": 3,
+    "order": 2,
     "parentId": "IRL Old Maps",
-    "name": "Found Content",
-    "dataUrl": "maps/OLD-CONT.json"
+    "name": "West of Fair (2015)",
+    "dataUrl": "maps/OLD-CONT.json",
+    "group": "Hand Drawn"
   },
   {
-    "id": "OLD-Goldwind",
+    "id": "OLD-Wolgari-Collage",
+    "order": 3,
+    "parentId": "IRL Old Maps",
+    "name": "Wolgari and Zavi, Top (2019)",
+    "dataUrl": "maps/OLD-Wolgari-Collage.json",
+    "group": "Hand Drawn"
+  },
+  {
+    "id": "OLD-Collage-Side",
     "order": 4,
     "parentId": "IRL Old Maps",
-    "name": "Goldwind",
-    "dataUrl": "maps/OLD-Goldwind.json"
+    "name": "Wolgari and Zavi, Side (2019)",
+    "dataUrl": "maps/OLD-Collage-Side.json",
+    "group": "Hand Drawn"
   },
   {
     "id": "OLD-Icebeach-Drawn-Map-POI",
     "order": 5,
     "parentId": "IRL Old Maps",
-    "name": "Hand Drawn Icebeach",
-    "dataUrl": "maps/OLD-Icebeach-Drawn-Map-POI.json"
-  },
-  {
-    "id": "OLD-Icebeach-Map",
-    "order": 6,
-    "parentId": "IRL Old Maps",
-    "name": "Icebeach 2022",
-    "dataUrl": "maps/OLD-Icebeach-Map.json"
-  },
-  {
-    "id": "OLD-rockdrift",
-    "order": 7,
-    "parentId": "IRL Old Maps",
-    "name": "Rockdrift",
-    "dataUrl": "maps/OLD-rockdrift.json"
-  },
-  {
-    "id": "OLD-map-of-south-eastern-fair",
-    "order": 8,
-    "parentId": "IRL Old Maps",
-    "name": "South Eastern Fair",
-    "dataUrl": "maps/OLD-map-of-south-eastern-fair.json"
+    "name": "IceBeach, Hand-Drawn (2020)",
+    "dataUrl": "maps/OLD-Icebeach-Drawn-Map-POI.json",
+    "group": "Hand Drawn"
   },
   {
     "id": "OLD-Arfordir",
-    "order": 9,
+    "order": 6,
     "parentId": "IRL Old Maps",
-    "name": "Arfordir",
-    "dataUrl": "maps/OLD-Arfordir.json"
-  },
-  {
-    "id": "OLD-Bec",
-    "order": 10,
-    "parentId": "IRL Old Maps",
-    "name": "Bec",
-    "dataUrl": "maps/OLD-Bec.json"
+    "name": "Arfordir (2021)",
+    "dataUrl": "maps/OLD-Arfordir.json",
+    "group": "Hand Drawn"
   },
   {
     "id": "OLD-Castgate",
-    "order": 11,
+    "order": 7,
     "parentId": "IRL Old Maps",
-    "name": "Castgate",
-    "dataUrl": "maps/OLD-Castgate.json"
+    "name": "Castgate (2021)",
+    "dataUrl": "maps/OLD-Castgate.json",
+    "group": "Hand Drawn"
   },
   {
-    "id": "OLD-Wolgari-Collage",
-    "order": 12,
+    "id": "OLD-Bec",
+    "order": 8,
     "parentId": "IRL Old Maps",
-    "name": "Collage Top",
-    "dataUrl": "maps/OLD-Wolgari-Collage.json"
+    "name": "Bec (2023)",
+    "dataUrl": "maps/OLD-Bec.json",
+    "group": "Hand Drawn"
   },
   {
-    "id": "OLD-Collage-Side",
-    "order": 13,
+    "id": "OLD-Goldwind",
+    "order": 9,
     "parentId": "IRL Old Maps",
-    "name": "Collage Side",
-    "dataUrl": "maps/OLD-Collage-Side.json"
+    "name": "Goldwind (2020s)",
+    "dataUrl": "maps/OLD-Goldwind.json",
+    "group": "Hand Drawn"
   },
   {
     "id": "OLD-Icebeach-LARGE",
+    "order": 10,
+    "parentId": "IRL Old Maps",
+    "name": "IceBeach, Large Map (2020s)",
+    "dataUrl": "maps/OLD-Icebeach-LARGE.json",
+    "group": "Hand Drawn"
+  },
+  {
+    "id": "OLD-map-of-south-eastern-fair",
+    "order": 11,
+    "parentId": "IRL Old Maps",
+    "name": "Southeastern Fair (2018)",
+    "dataUrl": "maps/OLD-map-of-south-eastern-fair.json",
+    "group": "Early Digital"
+  },
+  {
+    "id": "OLD-Icebeach-Map",
+    "order": 12,
+    "parentId": "IRL Old Maps",
+    "name": "IceBeach (2022)",
+    "dataUrl": "maps/OLD-Icebeach-Map.json",
+    "group": "Early Digital"
+  },
+  {
+    "id": "OLD-rockdrift",
+    "order": 13,
+    "parentId": "IRL Old Maps",
+    "name": "Rockdrift (2020s)",
+    "dataUrl": "maps/OLD-rockdrift.json",
+    "group": "Recent"
+  },
+  {
+    "id": "DEV-2025-08-Fair-Content",
     "order": 14,
     "parentId": "IRL Old Maps",
-    "name": "Large Icebeach",
-    "dataUrl": "maps/OLD-Icebeach-LARGE.json"
+    "name": "Fair Test Map (August 2025)",
+    "dataUrl": "maps/DEV-2025-08-Fair-Content.json",
+    "group": "Recent"
   }
 ]

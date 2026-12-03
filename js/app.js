@@ -4170,7 +4170,7 @@ function renderMapChooser(items = mapData) {
 
         const summary = document.createElement('summary');
         summary.className = 'map-chooser-archive-summary';
-        summary.textContent = 'Development & Archive Maps';
+        summary.textContent = 'Archive';
         details.appendChild(summary);
 
         const archiveGrid = document.createElement('div');
@@ -4178,7 +4178,17 @@ function renderMapChooser(items = mapData) {
         archiveGrid.style.marginTop = '16px';
 
         const archiveFragment = document.createDocumentFragment();
+        let previousGroup = '';
         archiveEntries.forEach((entry, index) => {
+            const group = getMapPresetGroupLabel(entry);
+            if (group && group !== previousGroup) {
+                const heading = document.createElement('h3');
+                heading.className = 'map-preset-group-header';
+                heading.style.gridColumn = '1 / -1';
+                heading.textContent = group;
+                archiveFragment.appendChild(heading);
+            }
+            previousGroup = group;
             archiveFragment.appendChild(createMapChooserCard(entry, entries.length + index, activeMapId));
         });
         archiveGrid.appendChild(archiveFragment);
@@ -8336,8 +8346,7 @@ function createSidebarListItem(item) {
     const isLoadable = isRenderableMapEntry(item);
     const isComingSoon = item.status === 'coming-soon';
     const isGroup = item.type === 'folder' && !isLoadable && !isComingSoon;
-    const name = item.name === 'Development & Archive Maps' ? 'Development & Archive'
-        : item.name || (item.type === 'folder' ? 'Unnamed Folder!' : 'Unnamed Map!');
+    const name = item.name || (item.type === 'folder' ? 'Unnamed Folder!' : 'Unnamed Map!');
     const separateDisclosure = hasChildren && !isGroup;
 
     const leading = document.createElement(separateDisclosure ? 'button' : 'span');

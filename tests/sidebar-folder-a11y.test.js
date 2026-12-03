@@ -43,7 +43,7 @@ assert.equal(children.querySelector('li > div > button').tagName, 'BUTTON');
 
 const archive = createItem({
     type: 'folder',
-    name: 'Development & Archive Maps',
+    name: 'Archive',
     children: [{ id: 'oldlin', name: 'Oldlin' }]
 });
 assert.equal(archive.querySelectorAll(':scope > div > button').length, 1);

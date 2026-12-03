@@ -71,7 +71,7 @@ assert.ok(mapSearchEntry);
 assert.equal(mapSearchEntry.name, 'Fair');
 assert.equal(mapSearchEntry.mapPath, 'Fair');
 const archivedFairSearchEntry = atlas.searchIndex.find(entry => entry.kind === 'map' && entry.mapId === 'OLD-Fair');
-assert.equal(archivedFairSearchEntry.mapPath, 'Development & Archive Maps › Fair');
+assert.equal(archivedFairSearchEntry.mapPath, 'Archive › Fair (2015)');
 assert.ok(!atlas.searchIndex.some(entry => entry.mapId === 'IRL Old Maps'));
 const castgateSearchEntry = atlas.searchIndex.find(entry => entry.kind === 'map' && entry.mapId === 'castgate');
 assert.equal(castgateSearchEntry.mapPath, 'Fair › IceBeach › Castgate');
