@@ -3,52 +3,51 @@ const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 
 const appSource = fs.readFileSync('js/app.js', 'utf8');
-const functionStart = appSource.indexOf('function syncFolderExpandedAria(folderListItem) {');
-const functionEnd = appSource.indexOf('function getMapPresetGroupLabel(item) {', functionStart);
-if (functionStart === -1 || functionEnd === -1) {
-    throw new Error('Could not locate syncFolderExpandedAria in js/app.js');
-}
+const start = appSource.indexOf('function syncFolderExpandedAria(');
+const end = appSource.indexOf('// populateSidebar is now called', start);
+const { document } = new JSDOM().window;
+const openedMaps = [];
+const navigateToMap = (id) => openedMaps.push(id);
+const isRenderableMapEntry = (item) => Boolean(item.id);
+const isMobileLayoutActive = false;
+const unlockAdvancedControls = () => {};
+const refreshLucideIcons = () => {};
+const createItem = eval(appSource.slice(start, end) + '\ncreateSidebarListItem');
 
-// eslint-disable-next-line no-eval
-eval(appSource.slice(functionStart, functionEnd));
+const fair = createItem({
+    id: 'fair',
+    type: 'folder',
+    name: 'Fair',
+    children: [{ id: 'icebeach', name: 'IceBeach' }]
+});
+const toggle = fair.querySelector('.folder-toggle-btn');
+const map = fair.querySelector('.folder-main-action');
+const children = fair.querySelector('.nested-list');
 
-const dom = new JSDOM(`
-    <li class="folder closed">
-        <div class="folder-header">
-            <button class="folder-toggle-btn"></button>
-            <button class="folder-main-action"></button>
-        </div>
-        <ul class="nested-list">
-            <li class="map-item" tabindex="0">Nested map</li>
-        </ul>
-    </li>
-`);
-const folder = dom.window.document.querySelector('.folder');
-const toggle = folder.querySelector('.folder-toggle-btn');
-const mainAction = folder.querySelector('.folder-main-action');
-const nestedList = folder.querySelector('.nested-list');
-
-syncFolderExpandedAria(folder);
+assert.equal(toggle.getAttribute('aria-label'), 'Expand Fair');
 assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-assert.equal(mainAction.getAttribute('aria-expanded'), 'false');
-assert.equal(nestedList.getAttribute('aria-hidden'), 'true');
-assert.equal(nestedList.inert, true);
+assert.equal(children.hidden, true);
+assert.equal(map.hasAttribute('aria-expanded'), false);
 
-folder.classList.remove('closed');
-syncFolderExpandedAria(folder);
+toggle.click();
+assert.equal(toggle.getAttribute('aria-label'), 'Collapse Fair');
 assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-assert.equal(mainAction.getAttribute('aria-expanded'), 'true');
-assert.equal(nestedList.getAttribute('aria-hidden'), 'false');
-assert.equal(nestedList.inert, false);
+assert.equal(children.hidden, false);
+assert.deepEqual(openedMaps, []);
 
-assert.match(
-    appSource,
-    /if \(hasChildren && !isLoadable && !isComingSoon\) \{\s*toggleBtn\.tabIndex = -1;\s*toggleBtn\.setAttribute\('aria-hidden', 'true'\);/
-);
-const nestedListAppendIndex = appSource.indexOf('listItem.appendChild(nestedList);', appSource.indexOf('function createSidebarFolderItem'));
-assert.ok(
-    nestedListAppendIndex < appSource.indexOf('syncFolderExpandedAria(listItem);', nestedListAppendIndex),
-    'initial folder accessibility state should be synchronized after children are mounted.'
-);
+toggle.click();
+map.click();
+assert.equal(children.hidden, false);
+assert.deepEqual(openedMaps, ['fair']);
+assert.equal(children.querySelector('li > div > button').tagName, 'BUTTON');
 
-console.log('sidebar folder accessibility checks passed');
+const archive = createItem({
+    type: 'folder',
+    name: 'Development & Archive Maps',
+    children: [{ id: 'oldlin', name: 'Oldlin' }]
+});
+assert.equal(archive.querySelectorAll(':scope > div > button').length, 1);
+const archiveButton = archive.querySelector('.folder-main-action');
+archiveButton.click();
+assert.equal(archiveButton.getAttribute('aria-expanded'), 'true');
+assert.equal(archive.querySelector('.nested-list').hidden, false);

@@ -7586,23 +7586,19 @@ function finalizeMapUI(requestedMapId, selectedMap) {
     updateCurrentControlVisibility(selectedMap);
     updateActiveFilterChips();
 
-    // ⚡ Bolt: Optimizes active map item deselecting by replacing live DOM queries with static ones. (Measured improvement: ~3.3x speedup)
-    const activeItems = mapListElement.querySelectorAll('.active');
-    for (let i = 0; i < activeItems.length; i++) {
-        activeItems[i].classList.remove('active');
+    for (const activeRow of mapListElement.querySelectorAll('.folder-header.active')) {
+        activeRow.classList.remove('active');
+        activeRow.querySelector('.folder-main-action').removeAttribute('aria-current');
+        activeRow.querySelector('.sidebar-map-action-label').textContent = 'Open map';
     }
-    const activeMapItem = document.querySelector(`#map-list .map-item[data-map-id="${requestedMapId}"]`);
-    const activeFolderHeader = document.querySelector(`#map-list .folder-header[data-map-id="${requestedMapId}"]`);
-    const activeEntry = activeMapItem || activeFolderHeader;
-    if (activeEntry) {
-        activeEntry.classList.add('active');
-        let folder = activeEntry.closest('.folder');
-        while (folder) {
-            if (folder.classList.contains('closed')) {
-                folder.classList.remove('closed');
-                syncFolderExpandedAria(folder);
-            }
-            folder = folder.parentElement.closest('.folder');
+    const activeRow = mapListElement.querySelector(`.folder-header[data-map-id="${CSS.escape(requestedMapId)}"]`);
+    if (activeRow) {
+        activeRow.classList.add('active');
+        activeRow.querySelector('.folder-main-action').setAttribute('aria-current', 'true');
+        activeRow.querySelector('.sidebar-map-action-label').textContent = 'Viewing';
+        for (let folder = activeRow.closest('.folder'); folder; folder = folder.parentElement.closest('.folder')) {
+            folder.classList.remove('closed');
+            syncFolderExpandedAria(folder);
         }
     }
 
@@ -8315,15 +8311,14 @@ function syncFolderExpandedAria(folderListItem) {
     const header = folderListItem.querySelector('.folder-header');
     if (!header) return;
     const expanded = !folderListItem.classList.contains('closed');
-    const expandedText = expanded ? 'true' : 'false';
-    const toggleBtn = header.querySelector('.folder-toggle-btn');
-    const mainAction = header.querySelector('.folder-main-action');
-    const nestedList = Array.from(folderListItem.children).find((child) => child.classList?.contains('nested-list'));
-    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', expandedText);
-    if (mainAction) mainAction.setAttribute('aria-expanded', expandedText);
+    const disclosure = header.querySelector('[data-disclosure]');
+    if (disclosure) {
+        disclosure.setAttribute('aria-expanded', String(expanded));
+        disclosure.setAttribute('aria-label', `${expanded ? 'Collapse' : 'Expand'} ${disclosure.dataset.disclosure}`);
+    }
+    const nestedList = folderListItem.querySelector(':scope > .nested-list');
     if (nestedList) {
-        nestedList.inert = !expanded;
-        nestedList.setAttribute('aria-hidden', expanded ? 'false' : 'true');
+        nestedList.hidden = !expanded;
     }
 }
 
@@ -8331,198 +8326,88 @@ function getMapPresetGroupLabel(item) {
     return String(item?.group || item?.category || '').trim();
 }
 
-function createFolderToggleBtn(folderName, hasChildren) {
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.className = 'folder-toggle-btn';
-    toggleBtn.setAttribute('aria-label', `Toggle folder: ${folderName}`);
-    toggleBtn.innerHTML = `
-        <span class="sidebar-chevron-icon" aria-hidden="true">
-            <i class="ui-icon" data-lucide="chevron-right"></i>
-        </span>
-    `;
-    if (!hasChildren) {
-        toggleBtn.disabled = true;
-        toggleBtn.setAttribute('aria-hidden', 'true');
-        toggleBtn.tabIndex = -1;
-    }
-    return toggleBtn;
-}
+function createSidebarListItem(item) {
+    const listItem = document.createElement('li');
+    const header = document.createElement('div');
+    header.className = 'folder-header';
+    listItem.appendChild(header);
 
-function createFolderMainAction(folderName, isLoadable, isComingSoon) {
+    const hasChildren = item.type === 'folder' && Array.isArray(item.children) && item.children.length > 0;
+    const isLoadable = isRenderableMapEntry(item);
+    const isComingSoon = item.status === 'coming-soon';
+    const isGroup = item.type === 'folder' && !isLoadable && !isComingSoon;
+    const name = item.name === 'Development & Archive Maps' ? 'Development & Archive'
+        : item.name || (item.type === 'folder' ? 'Unnamed Folder!' : 'Unnamed Map!');
+    const separateDisclosure = hasChildren && !isGroup;
+
+    const leading = document.createElement(separateDisclosure ? 'button' : 'span');
+    leading.className = separateDisclosure ? 'folder-toggle-btn' : 'sidebar-disclosure-space';
+    if (separateDisclosure) {
+        leading.type = 'button';
+        leading.dataset.disclosure = name;
+        leading.innerHTML = '<span class="sidebar-chevron-icon" aria-hidden="true">▶</span>';
+    } else {
+        leading.setAttribute('aria-hidden', 'true');
+    }
+    header.appendChild(leading);
+
     const mainAction = document.createElement('button');
     mainAction.type = 'button';
     mainAction.className = 'folder-main-action';
-    if (isLoadable) {
-        const loadIcon = document.createElement('span');
-        loadIcon.className = 'folder-load-icon';
-        loadIcon.setAttribute('aria-hidden', 'true');
-        loadIcon.innerHTML = `<i class="ui-icon" data-lucide="map-pin"></i>`;
-        mainAction.appendChild(loadIcon);
-    }
-    const mainActionLabel = document.createElement('span');
-    mainActionLabel.className = 'folder-main-action-label';
-    mainActionLabel.textContent = `${folderName}${isComingSoon ? ' (Soon)' : ''}`;
-    mainAction.appendChild(mainActionLabel);
-    return mainAction;
-}
+    const nameLabel = document.createElement('span');
+    nameLabel.className = 'folder-main-action-label';
+    nameLabel.textContent = name;
+    mainAction.appendChild(nameLabel);
+    header.appendChild(mainAction);
 
-function attachFolderEventListeners({ item, folderName, isLoadable, isComingSoon, header, toggleBtn, mainAction, toggleFolderOpen }) {
-    toggleBtn.addEventListener('click', toggleFolderOpen);
-    toggleBtn.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            toggleFolderOpen(e);
-        }
-    });
-
-    if (isLoadable) {
-        header.dataset.mapId = item.id;
-        mainAction.title = `Load map: ${folderName}`;
-        mainAction.setAttribute('aria-label', `Load map: ${folderName}`);
-        mainAction.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (!isMobileLayoutActive) {
-                unlockAdvancedControls('map_selected');
-            }
-            navigateToMap(item.id);
-        });
-        mainAction.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                mainAction.click();
-            }
-        });
-    } else if (isComingSoon) {
-        header.classList.add('coming-soon');
-        mainAction.title = `${folderName} - Coming Soon!`;
-        mainAction.setAttribute('aria-label', `${folderName} coming soon`);
-        mainAction.addEventListener('click', (e) => {
-            e.stopPropagation();
-            alert(`The map "${folderName}" is coming soon!`);
-        });
-        mainAction.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                mainAction.click();
-            }
-        });
-    } else {
-        mainAction.title = `Toggle folder: ${folderName}`;
-        mainAction.setAttribute('aria-label', `Toggle folder: ${folderName}`);
-        mainAction.addEventListener('click', toggleFolderOpen);
-        mainAction.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                toggleFolderOpen(e);
-            }
-        });
-    }
-}
-
-function createSidebarFolderItem(item) {
-    const listItem = document.createElement('li');
-    listItem.classList.add('folder', 'closed');
-    const header = document.createElement('div');
-    header.classList.add('folder-header');
-
-    const folderName = item.name || 'Unnamed Folder!';
-    const hasChildren = Array.isArray(item.children) && item.children.length > 0;
-    const isComingSoon = item.status === 'coming-soon';
-    const isLoadable = isRenderableMapEntry(item);
-
-    const toggleBtn = createFolderToggleBtn(folderName, hasChildren);
-    const mainAction = createFolderMainAction(folderName, isLoadable, isComingSoon);
-    if (hasChildren && !isLoadable && !isComingSoon) {
-        toggleBtn.tabIndex = -1;
-        toggleBtn.setAttribute('aria-hidden', 'true');
-    }
-
-    const nestedList = document.createElement('ul');
-    nestedList.classList.add('nested-list');
-    if (hasChildren) {
-        populateSidebar(nestedList, item.children);
-    }
-
-    const toggleFolderOpen = (e) => {
-        e.stopPropagation();
-        if (!hasChildren) return;
-        listItem.classList.toggle('closed');
+    const setExpanded = (expanded) => {
+        listItem.classList.toggle('closed', !expanded);
         syncFolderExpandedAria(listItem);
     };
 
-    attachFolderEventListeners({ item, folderName, isLoadable, isComingSoon, header, toggleBtn, mainAction, toggleFolderOpen });
+    if (hasChildren) {
+        listItem.classList.add('folder', 'closed');
+        const nestedList = document.createElement('ul');
+        nestedList.className = 'nested-list';
+        populateSidebar(nestedList, item.children);
+        listItem.appendChild(nestedList);
 
-    header.appendChild(toggleBtn);
-    header.appendChild(mainAction);
-    listItem.appendChild(header);
-    listItem.appendChild(nestedList);
-    syncFolderExpandedAria(listItem);
+        const disclosure = separateDisclosure ? leading : mainAction;
+        disclosure.dataset.disclosure = name;
+        disclosure.addEventListener('click', () => setExpanded(listItem.classList.contains('closed')));
+        syncFolderExpandedAria(listItem);
+    }
 
-    return listItem;
-}
-
-function createSidebarMapItem(item) {
-    const listItem = document.createElement('li');
-    listItem.classList.add('map-item');
-    listItem.textContent = item.name || 'Unnamed Map!'; // Add fallback text
-    listItem.dataset.mapId = item.id;
-    listItem.tabIndex = 0;
-    listItem.setAttribute('role', 'button');
-
-    if (item.status === 'coming-soon') {
-        listItem.classList.add('coming-soon');
-        listItem.textContent = `${item.name || 'Unnamed Map!'} (Soon)`;
-        listItem.title = `${item.name || 'Coming Soon!'} - Coming Soon!`;
-        listItem.addEventListener('click', (e) => {
-            e.stopPropagation();
-            alert(`The map "${item.name || 'this map'}" is coming soon!`);
-        });
-        listItem.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                listItem.click();
-            }
-        });
-    } else if (!isRenderableMapEntry(item)) {
-        listItem.classList.add('coming-soon');
-        listItem.textContent = `${item.name || 'Unnamed Map!'} (Unavailable)`;
-        listItem.title = `${item.name || 'This map'} is not currently available`;
-        listItem.addEventListener('click', (e) => {
-            e.stopPropagation();
-            alert(`The map "${item.name || 'this map'}" is not currently available.`);
-        });
-        listItem.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                listItem.click();
-            }
-        });
-    } else {
-        listItem.title = `Load map: ${item.name || 'Unnamed Map!'}`;
-        listItem.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (!isMobileLayoutActive) {
-                unlockAdvancedControls('map_selected');
-            }
+    if (isLoadable) {
+        header.dataset.mapId = item.id;
+        const actionLabel = document.createElement('span');
+        actionLabel.className = 'sidebar-map-action-label';
+        actionLabel.textContent = 'Open map';
+        actionLabel.setAttribute('aria-hidden', 'true');
+        mainAction.appendChild(actionLabel);
+        mainAction.addEventListener('click', () => {
+            if (hasChildren) setExpanded(true);
+            if (!isMobileLayoutActive) unlockAdvancedControls('map_selected');
             navigateToMap(item.id);
+            if (isMobileLayoutActive) mobileSheetLauncherBtn?.focus({ preventScroll: true });
         });
-        listItem.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                listItem.click();
-            }
-        });
-    }
-    return listItem;
-}
-
-function createSidebarListItem(item) {
-    if (item.type === 'folder') {
-        return createSidebarFolderItem(item);
+    } else if (isGroup) {
+        listItem.classList.add('sidebar-map-group');
+        if (hasChildren) {
+            nameLabel.insertAdjacentHTML('beforebegin', '<span class="sidebar-chevron-icon" aria-hidden="true">▶</span>');
+            leading.hidden = true;
+        } else {
+            mainAction.disabled = true;
+        }
     } else {
-        return createSidebarMapItem(item);
+        header.classList.add('coming-soon');
+        nameLabel.textContent = `${name} (${isComingSoon ? 'Soon' : 'Unavailable'})`;
+        mainAction.addEventListener('click', () => {
+            alert(`The map "${name}" is ${isComingSoon ? 'coming soon!' : 'not currently available.'}`);
+        });
     }
+
+    return listItem;
 }
 
 function createSidebarGroupItem(groupLabel, sourceItems) {
@@ -8536,6 +8421,7 @@ function createSidebarGroupItem(groupLabel, sourceItems) {
 
     const groupList = document.createElement('ul');
     groupList.className = 'map-preset-group-list';
+    groupList.setAttribute('role', 'list');
     sourceItems
         .filter((candidate) => getMapPresetGroupLabel(candidate) === groupLabel)
         .forEach((candidate) => {
@@ -8549,6 +8435,7 @@ function createSidebarGroupItem(groupLabel, sourceItems) {
 function populateSidebar(parentElement, items) {
     if (!parentElement || !Array.isArray(items)) return;
     parentElement.innerHTML = '';
+    parentElement.setAttribute('role', 'list');
     const hasGroupedItems = items.some((item) => getMapPresetGroupLabel(item));
 
     if (!hasGroupedItems) {

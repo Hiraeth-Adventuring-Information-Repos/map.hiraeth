@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
             if (val === '') this.children = [];
         }
         get innerHTML() { return this._innerHTML; }
+        setAttribute() {}
         appendChild(child) {
             this.children.push(child);
         }
@@ -28,15 +29,9 @@ const assert = require('node:assert/strict');
         }
     };
 
-    global.createSidebarFolderItem = function(item) {
+    global.createSidebarListItem = function(item) {
         const el = document.createElement('li');
-        el.textContent = 'Folder: ' + item.name;
-        return el;
-    };
-
-    global.createSidebarMapItem = function(item) {
-        const el = document.createElement('li');
-        el.textContent = 'Map: ' + item.name;
+        el.textContent = (item.type === 'folder' ? 'Folder: ' : 'Map: ') + item.name;
         return el;
     };
 
@@ -50,15 +45,9 @@ const assert = require('node:assert/strict');
 
     // Extract getMapPresetGroupLabel
     const startGroupLabel = code.indexOf('function getMapPresetGroupLabel(item) {');
-    const endGroupLabel = code.indexOf('function createSidebarFolderItem(item) {');
+    const endGroupLabel = code.indexOf('function createSidebarListItem(item) {');
     const getMapPresetGroupLabelSrc = code.substring(startGroupLabel, endGroupLabel);
     eval(getMapPresetGroupLabelSrc);
-
-    // Extract createSidebarListItem
-    const startListItem = code.indexOf('function createSidebarListItem(item) {');
-    const endListItem = code.indexOf('function createSidebarGroupItem(groupLabel, sourceItems) {');
-    const createSidebarListItemSrc = code.substring(startListItem, endListItem);
-    eval(createSidebarListItemSrc);
 
     // Extract createSidebarGroupItem
     const startGroupItem = code.indexOf('function createSidebarGroupItem(groupLabel, sourceItems) {');
