@@ -37,12 +37,13 @@ global.mobileCoordsBtn = { hidden: false };
 global.mobileHelpBtn = { hidden: false };
 global.mobileGmViewBtn = null;
 global.mobileToolkitBtn = null;
+const shell = new (require('jsdom').JSDOM)(fs.readFileSync('index.html', 'utf8')).window.document;
 global.mobileDock = {
     hidden: false
 };
 global.mobileSheetLauncherBtn = {
     hidden: false,
-    innerHTML: '',
+    innerHTML: shell.getElementById('mobile-sheet-launcher-btn').innerHTML,
     attrs: {},
     classes: new Set(),
     classList: {
@@ -57,7 +58,7 @@ global.mobileSheetLauncherBtn = {
 };
 global.mobileSearchLauncherBtn = {
     hidden: false,
-    innerHTML: '',
+    innerHTML: shell.getElementById('mobile-search-launcher-btn').innerHTML,
     attrs: {},
     classes: new Set(),
     classList: {
@@ -72,7 +73,7 @@ global.mobileSearchLauncherBtn = {
 };
 global.mobileToolsLauncherBtn = {
     hidden: false,
-    innerHTML: '',
+    innerHTML: shell.getElementById('mobile-tools-launcher-btn').innerHTML,
     attrs: {},
     classes: new Set(),
     classList: {

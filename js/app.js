@@ -2320,9 +2320,7 @@ function syncMobileFilterState() {
 function syncMobileDockLauncher(button, {
     mode,
     hidden,
-    name,
-    icon,
-    showLabel = false
+    name
 }) {
     if (!button) return;
     const active = isMobileLayoutActive && isMobileSurfaceMode(mode);
@@ -2332,7 +2330,6 @@ function syncMobileDockLauncher(button, {
     button.setAttribute('aria-pressed', activeState);
     button.setAttribute('aria-expanded', activeState);
     button.setAttribute('aria-label', active ? `Close ${name}` : `Open ${name}`);
-    button.innerHTML = `<i class="ui-icon" data-lucide="${icon}" aria-hidden="true"></i>${showLabel ? `<span class="mobile-fab-label">${name[0].toUpperCase()}${name.slice(1)}</span>` : ''}`;
 }
 
 function syncMobileDockState() {
@@ -2343,27 +2340,21 @@ function syncMobileDockState() {
     syncMobileDockLauncher(mobileSheetLauncherBtn, {
         mode: MOBILE_SURFACE_MODE_ATLAS,
         hidden: hideMobileDock,
-        name: 'atlas',
-        icon: 'chevron-right',
-        showLabel: true
+        name: 'atlas'
     });
     syncMobileDockLauncher(mobileSearchLauncherBtn, {
         mode: MOBILE_SURFACE_MODE_SEARCH,
         hidden: !showSearchLauncher,
-        name: 'search',
-        icon: 'search',
-        showLabel: true
+        name: 'search'
     });
     syncMobileDockLauncher(mobileToolsLauncherBtn, {
         mode: MOBILE_SURFACE_MODE_TOOLS,
         hidden: hideMobileDock || !hasVisibleMobileToolAction(),
-        name: 'tools',
-        icon: 'sliders-horizontal'
+        name: 'tools'
     });
     if (mobileInfoHelpBtn) {
         mobileInfoHelpBtn.hidden = hideMobileDock;
     }
-    refreshLucideIcons();
 }
 
 function markControlTouch(event) {
@@ -9256,7 +9247,7 @@ let searchUpdatePending = false;
 const debouncedUpdateVisibleMarkersAndSearch = debounce(() => {
     searchUpdatePending = false;
     updateVisibleMarkersAndSearch();
-}, 300);
+}, 150);
 poiSearchInput.addEventListener('input', () => {
     closeSearchResults({ preserveScope: true });
     searchUpdatePending = true;
@@ -9271,6 +9262,12 @@ poiSearchInput.addEventListener('focus', () => {
     }
 });
 poiSearchInput.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    if (searchUpdatePending && ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
+        debouncedUpdateVisibleMarkersAndSearch.cancel();
+        searchUpdatePending = false;
+        updateVisibleMarkersAndSearch();
+    }
     if (event.key === 'ArrowDown') {
         event.preventDefault();
         moveSearchResultSelection(1);
@@ -9280,11 +9277,6 @@ poiSearchInput.addEventListener('keydown', (event) => {
         event.preventDefault();
         moveSearchResultSelection(-1);
         return;
-    }
-    if (event.key === 'Enter' && searchUpdatePending) {
-        debouncedUpdateVisibleMarkersAndSearch.cancel();
-        searchUpdatePending = false;
-        updateVisibleMarkersAndSearch();
     }
     if (event.key === 'Enter' && activeSearchResultIndex >= 0) {
         event.preventDefault();

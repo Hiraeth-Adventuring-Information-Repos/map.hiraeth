@@ -205,3 +205,18 @@ for (const width of [1440, 390]) {
         expect(page.url()).toBe(previousUrl);
     });
 }
+
+test('arrow keys navigate pending search results while focus stays visible', async ({ page }) => {
+    await openMap(page);
+    const input = page.locator('#poi-search-input');
+    await input.focus();
+    // Dispatch in the same task so the debounce cannot expire between events.
+    await input.evaluate(field => {
+        field.value = 'Dregs';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    await expect(input).toHaveAttribute('aria-activedescendant', 'search-result-1');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveCSS('outline-style', 'solid');
+});
