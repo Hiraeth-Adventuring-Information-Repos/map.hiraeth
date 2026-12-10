@@ -53,7 +53,7 @@ Path: Content Map
 - Delphi: wikiLink, properties
 - Fook & Took: wikiLink, properties
 - Gorá-Sirotá: wikiLink, properties
-- Harold-Ford: wikiLink, properties
+- Port Orford: wikiLink, properties
 - Katia: wikiLink, properties
 - Kausis: summary, wikiLink, properties
 - Mnemosyne: summary, wikiLink, properties
@@ -80,7 +80,7 @@ Path: Content Map
 - Farnear: wikiLink, properties
 - Ferendel: wikiLink, properties
 - Goldwind: wikiLink, properties
-- Harold Ford: wikiLink, properties
+- Port Orford: wikiLink, properties
 - Himmelsrand: wikiLink, properties
 - Icebeach: wikiLink, properties
 - Iron Bash: wikiLink, properties

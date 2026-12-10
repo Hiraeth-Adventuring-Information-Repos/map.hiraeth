@@ -2981,7 +2981,7 @@
     },
     {
       "id": "region-harold-ford",
-      "name": "Harold Ford",
+      "name": "Port Orford",
       "pronunciation": "",
       "description": "An ancient kingdom forged from the union of proud and culturally distinct peoples, its rolling green hills and rugged highlands are often shrouded in mist. From the sprawling, historic capital that shares the nation's name, a single crown now governs the formerly warring lands, navigating a delicate peace built on a shared, yet often contested, history.",
       "summary": "From its mist-shrouded capital, an ancient kingdom navigates a delicate peace between formerly warring peoples.",
@@ -24477,10 +24477,10 @@
         3703,
         1241
       ],
-      "name": "Harold-Ford",
+      "name": "Port Orford",
       "pronunciation": "",
       "type": "City",
-      "description": "The sprawling capital of Harold-Ford, which once united warring peoples, stands shrouded in both river mist and a fanatical devotion to its grand temples. While the crown maintains a delicate peace over its contested history, the city's avenues are rife with tension fueled by a cold war with a rival empire.",
+      "description": "The sprawling capital of Port Orford, which once united warring peoples, stands shrouded in both river mist and a fanatical devotion to its grand temples. While the crown maintains a delicate peace over its contested history, the city's avenues are rife with tension fueled by a cold war with a rival empire.",
       "summary": "The sprawling capital navigates a tense cold war with a rival empire.",
       "wikiLink": "",
       "properties": {}

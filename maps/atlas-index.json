@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T00:31:01.651Z",
+  "generatedAt": "2026-12-10T16:42:56.081Z",
   "tree": [
     {
       "type": "folder",
@@ -3358,12 +3358,12 @@
     {
       "kind": "poi",
       "id": "poi:main_continent:7",
-      "itemId": "Harold-Ford",
+      "itemId": "Port Orford",
       "mapId": "main_continent",
       "mapName": "Fair",
-      "name": "Harold-Ford",
+      "name": "Port Orford",
       "summary": "The sprawling capital navigates a tense cold war with a rival empire.",
-      "description": "The sprawling capital of Harold-Ford, which once united warring peoples, stands shrouded in both river mist and a fanatical devotion to its grand temples.",
+      "description": "The sprawling capital of Port Orford, which once united warring peoples, stands shrouded in both river mist and a fanatical devotion to its grand temples.",
       "typeLabel": "City",
       "visibility": "public",
       "searchText": "Context While the crown maintains a delicate peace over its contested history, the city's avenues are rife with tension fueled by a cold war with a rival empire. City Fair Capital Gate Map Fair"
@@ -3700,7 +3700,7 @@
       "itemId": "region-harold-ford",
       "mapId": "main_continent",
       "mapName": "Fair",
-      "name": "Harold Ford",
+      "name": "Port Orford",
       "summary": "From its mist-shrouded capital, an ancient kingdom navigates a delicate peace between formerly warring peoples.",
       "description": "An ancient kingdom forged from the union of proud and culturally distinct peoples, its rolling green hills and rugged highlands are often shrouded in mist. From the sprawling, historic capital that shares the nation's name, a single crown now governs the formerly warring lands, navigating a delicate peace built on a shared, yet often contested, history.",
       "typeLabel": "Kingdom",
