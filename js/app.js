@@ -269,9 +269,15 @@ function handleSmoothWheelZoom(event) {
     smoothWheelIdleTimeoutId = setTimeout(endSmoothWheelZoom, SMOOTH_WHEEL_IDLE_MS);
 }
 
+let zoomFramePending = false;
 function zoomMapBy(delta) {
     if (!map || typeof map.getZoom !== 'function' || typeof map.setZoom !== 'function') return;
-    map.setZoom(map.getZoom() + delta, getZoomAnimationOptions());
+    const options = getZoomAnimationOptions();
+    map.setZoom(map.getZoom() + delta, options);
+    if (options.animate && !zoomFramePending) {
+        zoomFramePending = true;
+        window.requestAnimationFrame(() => { zoomFramePending = false; });
+    }
 }
 
 // Register map interaction listeners
@@ -287,6 +293,11 @@ const beginMapInteraction = () => {
     }
 };
 const endMapInteraction = () => {
+    // invalidateSize can emit moveend without movestart. Remove stale detail before
+    // Leaflet expands it beyond the tiles approved for the previous viewport.
+    if (idleDetailTileLayer || idleTileWarmupController) {
+        cancelIdleTileWarmup({ removeDetailLayer: true });
+    }
     if (interactionCooldownId) clearTimeout(interactionCooldownId);
     interactionCooldownId = setTimeout(() => {
         rootElement.classList.remove('map-interacting');
@@ -991,6 +1002,7 @@ function getPoiIcon(groupName, typeName = '') {
 let currentImageLayer = null;
 let currentMapBaseLayerMode = 'image';
 let currentMapPreviewLayer = null;
+let currentMapOverview = null;
 let currentMapUnderlay = null;
 let currentMarkerGroup = null; // Holds currently *visible* markers
 let allMapMarkers = []; // Holds *all* markers for the loaded map
@@ -1006,7 +1018,12 @@ let currentBounds = null;
 let currentOverviewZoom = null;
 let sharedViewZoom = null;
 
-function syncMapZoomFloor({ newSize, explicitZoom } = {}) {
+function isMapAtOverview(center, size) {
+    return currentOverviewZoom !== null && Math.abs(map.getZoom() - currentOverviewZoom) < 1e-6 &&
+        map.latLngToContainerPoint(center).distanceTo(size.divideBy(2)) <= 2;
+}
+
+function syncMapZoomFloor({ newSize, explicitZoom, deferRaise = false } = {}) {
     if (!currentBounds) return;
     if (explicitZoom !== undefined) {
         // A shared view can sit below this viewport's floor. Keep at least one pixel of the image.
@@ -1025,15 +1042,14 @@ function syncMapZoomFloor({ newSize, explicitZoom } = {}) {
     const center = bounds.getCenter();
     const previousOverviewZoom = currentOverviewZoom;
     const currentZoom = map.getZoom();
-    const wasOverview = newSize && sharedViewZoom === null && previousOverviewZoom !== null &&
-        Math.abs(currentZoom - previousOverviewZoom) < 1e-6 &&
-        map.latLngToContainerPoint(center).distanceTo(newSize.divideBy(2)) <= 2;
+    const wasOverview = newSize && sharedViewZoom === null && isMapAtOverview(center, newSize);
     // Keep an intentional zoom when its old viewport permitted a lower floor.
     const retainedZoom = newSize && !wasOverview && currentZoom >= map.getMinZoom() ? currentZoom : Infinity;
 
     currentOverviewZoom = nextOverviewZoom;
     const minimumZoom = Math.min(mapOptions.minZoom, currentOverviewZoom, sharedViewZoom ?? Infinity, retainedZoom);
     // Raise the floor after refitting to avoid Leaflet starting a competing zoom animation.
+    if (deferRaise && minimumZoom > map.getMinZoom()) return minimumZoom;
     if (minimumZoom < map.getMinZoom()) map.setMinZoom(minimumZoom);
     if (wasOverview && nextOverviewZoom !== previousOverviewZoom) {
         map.setView(center, nextOverviewZoom, { animate: false });
@@ -2662,7 +2678,7 @@ function renderSidebarFeaturePanel() {
         linkedButton.type = 'button';
         linkedButton.innerHTML = '<i class="ui-icon" data-lucide="map" aria-hidden="true"></i><span>Open Map</span>';
         linkedButton.addEventListener('click', () => {
-            navigateToMap(linkedMap.id, { preResolvedMap: linkedMap });
+            navigateToMap(linkedMap.id);
         });
         actions.appendChild(linkedButton);
     }
@@ -3461,9 +3477,9 @@ function isIdleTileWarmupAllowed() {
     const connection = typeof navigator !== 'undefined'
         ? navigator.connection || navigator.mozConnection || navigator.webkitConnection
         : null;
-    if (!connection) return true;
-    if (connection.saveData) return false;
-    return !/^(?:slow-2g|2g|3g)$/i.test(String(connection.effectiveType || '').trim());
+    // Only spend data on optional sharpening when the browser reports a fast connection.
+    if (!connection || connection.saveData) return false;
+    return /^4g$/i.test(String(connection.effectiveType || '').trim());
 }
 
 function removeIdleDetailTileLayer() {
@@ -3546,7 +3562,10 @@ function showIdleDetailTileLayer(mapInfo, tileSource, generation) {
     });
     detailLayer.on('load', () => {
         if (generation !== idleTileWarmupGeneration || tileFailures > 0 || idleDetailTileLayer !== detailLayer) {
-            if (idleDetailTileLayer === detailLayer) removeIdleDetailTileLayer();
+            // Let Leaflet finish dispatching load before detaching its layer.
+            queueMicrotask(() => {
+                if (idleDetailTileLayer === detailLayer) removeIdleDetailTileLayer();
+            });
             return;
         }
         const container = detailLayer.getContainer && detailLayer.getContainer();
@@ -3589,8 +3608,7 @@ async function runIdleTileWarmup(generation) {
     idleTileWarmupController?.abort();
     const controller = new AbortController();
     idleTileWarmupController = controller;
-    let allTilesCached = true;
-    const isCurrent = () => generation === idleTileWarmupGeneration &&
+    const isCurrent = () => !controller.signal.aborted && generation === idleTileWarmupGeneration &&
         isIdleTileWarmupAllowed() && currentMapData === mapInfo;
 
     try {
@@ -3604,15 +3622,14 @@ async function runIdleTileWarmup(generation) {
             }
             const batch = candidates.slice(index, index + batchSize).map((candidate) => candidate.url);
             const batchCached = await cacheIdleTileBatch(batch, controller.signal);
-            allTilesCached = allTilesCached && batchCached;
+            // A partial set cannot become a visible detail layer.
+            if (!batchCached || !isCurrent()) return;
             if (batchDelayMs > 0 && index + batchSize < candidates.length) {
                 await new Promise((resolve) => setTimeout(resolve, batchDelayMs));
             }
         }
 
-        if (allTilesCached && !controller.signal.aborted && isIdleTileWarmupAllowed()) {
-            showIdleDetailTileLayer(mapInfo, tileSource, generation);
-        }
+        showIdleDetailTileLayer(mapInfo, tileSource, generation);
     } finally {
         if (idleTileWarmupController === controller) idleTileWarmupController = null;
     }
@@ -3717,6 +3734,12 @@ function removeMapPreviewLayer() {
 
 function mountBootstrapMapPreview(mapInfo) {
     if (typeof document === 'undefined') return;
+    // Pin a single image across the bootstrap, Leaflet and minimap, even on rotation.
+    const bootstrap = window.__HIRAETH_DIRECT_MAP_OVERVIEW__;
+    window.__HIRAETH_DIRECT_MAP_OVERVIEW__ = null;
+    const overview = bootstrap?.id === mapInfo.id ? bootstrap.overview : window.selectMapOverview?.(mapInfo.id);
+    currentMapOverview = overview && mapInfo.tileSource && mapInfo.width === overview.width &&
+        mapInfo.height === overview.height ? overview : null;
     const previewImageUrl = getMiniMapImageUrl(mapInfo);
     const mapElement = document.getElementById('map');
     if (!previewImageUrl || !mapElement) return;
@@ -3763,7 +3786,11 @@ function mountBootstrapMapPreview(mapInfo) {
 function removeBootstrapMapPreview() {
     if (typeof document === 'undefined') return;
     const bootstrapPreview = document.getElementById('map-bootstrap-preview');
-    if (bootstrapPreview) bootstrapPreview.remove();
+    if (bootstrapPreview) {
+        // A detached preview can still finish and change the next navigation's loading state.
+        bootstrapPreview.onload = bootstrapPreview.onerror = null;
+        bootstrapPreview.remove();
+    }
     if (document.documentElement) {
         document.documentElement.classList.remove('bootstrap-map-preview-ready');
     }
@@ -3820,6 +3847,9 @@ function createMapBaseLayer(selectedMap, mapImageUrl, bounds) {
 }
 
 function getMiniMapImageUrl(mapInfo) {
+    if (typeof currentMapOverview !== 'undefined' && currentMapOverview && currentMapOverview.id === mapInfo?.id) {
+        return currentMapOverview.url;
+    }
     const mapImageUrl = getPreferredMapImageUrl(mapInfo);
     if (!mapImageUrl) return '';
 
@@ -3882,7 +3912,7 @@ function closeMapChooserToMap({ restoreFocus = true } = {}) {
         buildAppUrlWithHash(nextHash, cleanSearch)
     );
     setMapChooserVisible(false);
-    if (fallbackMapId && fallbackMapId !== currentlyLoadedMapId) {
+    if (fallbackMapId && (fallbackMapId !== currentlyLoadedMapId || !currentImageLayer)) {
         loadMap(fallbackMapId, false);
     }
     if (restoreFocus) {
@@ -7530,8 +7560,9 @@ function abortMapLoad(options = {}) {
         setMapBlurbVisible(false);
         setLoadingMessage(message, { showSpinner: false, showProgress: false, showRetry: false });
         if (loadingIndicator) {
+            const token = loadRequestToken;
             setTimeout(() => {
-                loadingIndicator.style.display = 'none';
+                if (token === loadRequestToken) loadingIndicator.style.display = 'none';
             }, 1400);
         }
     } else {
@@ -7641,7 +7672,9 @@ function finalizeMapLoadState(requestedMapId, selectedMap, usingAlternateMobileI
     if (loadingIndicator) {
         setLoadingProgressValue(100);
         const hideDelayMs = parseNonNegativeInteger(options.hideDelayMs, 300);
+        const token = loadRequestToken;
         setTimeout(() => {
+            if (token !== loadRequestToken) return;
             clearLoadingProgressTimer();
             loadingIndicator.style.display = 'none';
             loadingIndicator.classList.remove('initial-loader');
@@ -7649,7 +7682,13 @@ function finalizeMapLoadState(requestedMapId, selectedMap, usingAlternateMobileI
         }, hideDelayMs);
     }
 
-    applySearchParamsToCurrentMap(new URLSearchParams(window.location.search));
+    // setupMapLayers already fitted a plain overview. A second fit can round
+    // differently and make Leaflet discard and request the same tiles again.
+    const params = new URLSearchParams(window.location.search);
+    if (resolveInitialMapViewport(params).mode !== 'fit-bounds' ||
+        !isMapAtOverview(L.latLngBounds(currentBounds).getCenter(), map.getSize())) {
+        applySearchParamsToCurrentMap(params);
+    }
     mapRasterLoad?.finish();
 
     syncMiniMapControl();
@@ -7745,9 +7784,10 @@ function setupMapLayers(selectedMap, requestedMapId, mapImageUrl, updateHash) {
     }
 
     currentBounds = [[0, 0], [mapHeight, mapWidth]];
-    syncMapZoomFloor();
+    const raisedFloor = syncMapZoomFloor({ deferRaise: true });
     // Feature layers such as city addresses project points while they mount.
     map.fitBounds(currentBounds, { animate: false });
+    if (raisedFloor !== undefined) map.setMinZoom(raisedFloor);
     currentMapUnderlay = L.rectangle(currentBounds, {
         stroke: false,
         fill: true,
@@ -7766,12 +7806,14 @@ function setupMapLayers(selectedMap, requestedMapId, mapImageUrl, updateHash) {
 
 function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingAlternateMobileImage, loadStartedAt, updateHash, requestToken }) {
     let previewLoadingComplete = false;
+    let previewLoadFailed = false;
     let detailLoadingComplete = false;
     let loadingTimeout = null;
     let previewReadyTimeout = null;
     let fallbackStarted = false;
     let tileLoadFailures = 0;
     let attachingRaster = true;
+    let overview = currentMapBaseLayerMode === 'tile' && currentMapPreviewLayer && currentMapOverview;
 
     function isActiveMapLoad() {
         return requestToken === loadRequestToken;
@@ -7785,19 +7827,56 @@ function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingA
     }
 
     function clearLoadingTimers() {
+        if (overview) map.off('zoomend', finishOverviewIfVisible);
         clearTimeout(loadingTimeout);
         clearTimeout(previewReadyTimeout);
         loadingTimeout = null;
         previewReadyTimeout = null;
     }
 
+    function finishOverviewIfVisible() {
+        if (isActiveMapLoad() && overview && previewLoadingComplete && Math.round(map.getZoom()) < overview.firstTileZoom) {
+            finishDetailLoading();
+        }
+    }
+
+    function restoreOrdinaryTiles() {
+        if (!isActiveMapLoad() || !overview || previewLoadingComplete) return;
+        overview = currentMapOverview = null;
+        removeBootstrapMapPreview();
+        removeMiniMapControl();
+        // Restore the ordinary preview as a fallback for missing tiles.
+        const mini = getMiniMapImageUrl(selectedMap);
+        currentMapPreviewLayer.setUrl(typeof withAssetVersion === 'function' ? withAssetVersion(mini) : mini);
+        attachTileLayer();
+    }
+
     function finishPreviewLoading() {
         if (!isActiveMapLoad() || previewLoadingComplete) return;
+        if (deferSynchronousCompletion(finishPreviewLoading)) return;
+        if (overview) {
+            const image = getMapPreviewLayerElement();
+            if (image?.naturalWidth !== 512 || image.naturalHeight !== 512 * overview.height / overview.width) {
+                restoreOrdinaryTiles();
+                return;
+            }
+        }
         previewLoadingComplete = true;
         clearTimeout(previewReadyTimeout);
         previewReadyTimeout = null;
         removeBootstrapMapPreview();
         setLoadingProgressValue(Math.max(loadingProgress, 60));
+        if (overview) {
+            // Leaflet tests the rounded zoom against minZoom before clamping native levels.
+            // Only suppress coarse tiles once we have usable pixels underneath them.
+            currentImageLayer.options.minZoom = overview.firstTileZoom;
+            map.on('zoomend', finishOverviewIfVisible);
+            currentImageLayer.once('remove', () => map.off('zoomend', finishOverviewIfVisible));
+            attachTileLayer();
+            finishOverviewIfVisible();
+        } else if (tileLoadFailures && hasOnlyFailedVisibleTiles()) {
+            handleTileLayerLoad();
+        }
     }
 
     function finishDetailLoading() {
@@ -7844,8 +7923,16 @@ function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingA
         if (!isActiveMapLoad()) return;
         if (tileLoadFailures > 0 && currentMapPreviewLayer && hasOnlyFailedVisibleTiles()) {
             if (getConfigValue('performance.tileFullImageFallback', true) === false) {
+                // Leaflet still accesses its map after dispatching the load callback.
+                if (previewLoadFailed) return queueMicrotask(abortImageLoad);
+                if (!previewLoadingComplete) {
+                    // At this point the ordinary mini is the last chance to display the map.
+                    clearTimeout(loadingTimeout);
+                    loadingTimeout = setTimeout(abortImageLoad, 3000);
+                    return;
+                }
                 console.warn('Tile layer finished without loading visible tiles; keeping the map preview:', selectedMap.id || selectedMap.name);
-                finishWithPreviewFallback();
+                queueMicrotask(finishWithPreviewFallback);
             } else {
                 console.warn('Tile layer finished without loading visible tiles; falling back to full map image:', selectedMap.id || selectedMap.name);
                 setTimeout(attachImageFallback, 0);
@@ -7922,17 +8009,28 @@ function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingA
         currentImageLayer.addTo(map);
     }
 
+    function attachTileLayer() {
+        currentImageLayer.addTo(map);
+        setTimeout(updateTileLoadingProgress, 0);
+        setTimeout(updateTileLoadingProgress, 250);
+        setTimeout(updateTileLoadingProgress, 1000);
+    }
+
     loadingTimeout = setTimeout(() => {
         if (!isActiveMapLoad() || detailLoadingComplete) return;
+        if (overview && !previewLoadingComplete) return restoreOrdinaryTiles();
         console.warn('Detailed map image is still loading; keeping the preview visible.');
         setLoadingProgressValue(Math.max(loadingProgress, 92));
-    }, 8000);
+    }, overview ? 3000 : 8000);
 
     currentMapUnderlay.addTo(map);
     if (currentMapPreviewLayer) {
         currentMapPreviewLayer.on('load', finishPreviewLoading);
         currentMapPreviewLayer.on('error', () => {
             if (!isActiveMapLoad()) return;
+            if (overview) return restoreOrdinaryTiles();
+            previewLoadFailed = true;
+            if (tileLoadFailures && hasOnlyFailedVisibleTiles()) handleTileLayerLoad();
             console.warn('Low-resolution map preview failed to load:', selectedMap.id || selectedMap.name);
         });
         currentMapPreviewLayer.addTo(map);
@@ -7961,10 +8059,7 @@ function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingA
             console.warn('Tile layer failed to load without a preview; falling back to full map image:', failedTileUrl || selectedMap.id || selectedMap.name);
             attachImageFallback();
         });
-        currentImageLayer.addTo(map);
-        setTimeout(updateTileLoadingProgress, 0);
-        setTimeout(updateTileLoadingProgress, 250);
-        setTimeout(updateTileLoadingProgress, 1000);
+        if (!overview) attachTileLayer();
     } else {
         attachImageFallback();
     }
@@ -7993,6 +8088,16 @@ async function loadMap(mapId, updateHash = true, preResolvedMap = null, { waitFo
     let selectedMap = await fetchMapDefinitionOrAbort(requestedMapId, manifestEntry, requestToken, updateHash);
     if (!selectedMap || requestToken !== loadRequestToken) return;
 
+    // An in-flight Leaflet zoom commits its old center at zoomend, even across a map switch.
+    // A cached definition can resolve before Leaflet starts its queued animation.
+    if (zoomFramePending) {
+        await new Promise(resolve => window.requestAnimationFrame(resolve));
+        if (requestToken !== loadRequestToken) return;
+    }
+    if (map._animatingZoom) {
+        await new Promise(resolve => map.once('zoomend', resolve));
+        if (requestToken !== loadRequestToken) return;
+    }
     currentMapData = selectedMap;
     setMapAtmosphere(selectedMap?.atmosphere || manifestEntry?.atmosphere || null);
 
@@ -9002,6 +9107,15 @@ window.addEventListener('popstate', (event) => {
 
 
     if (!hasDirectMapHash(targetMapId) && shouldShowMapChooserForMapId(targetMapId)) {
+        // A pending definition has no layer yet. Ignore its eventual success or failure.
+        if (loadingMapId && !currentImageLayer) {
+            ++loadRequestToken;
+            loadingMapId = null;
+            clearLoadingProgressTimer();
+            removeBootstrapMapPreview();
+            document.documentElement.classList.remove('bootstrap-map-preview-loading');
+            loadingIndicator?.classList.remove('initial-loader');
+        }
         renderMapChooser(mapData);
         setMapChooserVisible(true);
         if (loadingIndicator) loadingIndicator.style.display = 'none';
@@ -9013,7 +9127,8 @@ window.addEventListener('popstate', (event) => {
     }
 
     setMapChooserVisible(false);
-    if (targetMapId !== currentlyLoadedMapId) {
+    // resetMapState removes the previous layer before the new map ID is committed.
+    if (targetMapId !== currentlyLoadedMapId || !currentImageLayer) {
         loadMap(targetMapId || '', false); // Load map without pushing new state
     } else {
         applySearchParamsToCurrentMap(new URLSearchParams(window.location.search));

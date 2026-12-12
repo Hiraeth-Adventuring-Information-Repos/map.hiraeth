@@ -40,6 +40,9 @@ const publicMapAssets = collectPublicMapAssetFiles();
     'maps/atlas-index.json',
     'maps/Fair-Content.json',
     'maps/Fair-Content.mini.webp',
+    'maps/Fair-Content.overview.webp',
+    'maps/The-Port-City-of-Stomion.overview.webp',
+    'maps/castgate.overview.webp',
     'maps/IceBeach.json',
     'maps/IceBeach.mini.webp',
     'maps/DEV-2025-08-Fair-Content.webp'

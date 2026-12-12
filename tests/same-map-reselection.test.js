@@ -30,7 +30,7 @@ function createHarness({ loaded = true, search = '', hash = '#a-c', getDefinitio
         currentSidebarState: 'c', loadRequestToken: 5, loadingMapId: null, mapRasterLoad: null,
         loadingIndicator: { style: { display: 'none' } }, loadingProgressInterval: null, loadingProgress: 0,
         measurements: [{ distance: 25 }], poiSearchInput: { value: 'tavern' },
-        window: { location }, isMobileLayoutActive: false,
+        window: { location }, isMobileLayoutActive: false, zoomFramePending: false,
         map: { removeLayer() {}, fitBounds() {} }, L: { imageOverlay: layer },
         allMapMarkersById: new Map(), allMapMarkersByName: new Map(),
         SEARCH_SCOPE_MAP: 'map', SEARCH_SCOPE_ATLAS: 'atlas', setSearchScope() {},
@@ -270,4 +270,23 @@ test('queued synchronous raster completion cannot finish a superseding map', asy
     assert.deepEqual(calls.completed, []);
     preloads[1].onload();
     assert.deepEqual(calls.completed, ['b']);
+});
+
+test('navigation waiting for an active zoom cannot overwrite a newer selection', async () => {
+    const { context, calls } = createHarness();
+    context.map._animatingZoom = true;
+    let zoomEnd;
+    context.map.once = (name, callback) => {
+        assert.equal(name, 'zoomend');
+        zoomEnd = callback;
+    };
+    const pending = context.loadMap('b', false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls.rendered, []);
+    context.map._animatingZoom = false;
+    await context.loadMap('a', false);
+    zoomEnd();
+    await pending;
+    assert.deepEqual(calls.rendered, ['a']);
+    assert.equal(context.currentlyLoadedMapId, 'a');
 });

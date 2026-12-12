@@ -574,6 +574,11 @@ function collectPublicMapAssetFiles() {
             includeFullImages: !tiled,
             requirePreview: tiled
         });
+        // Only collect overview siblings of tiled images in the public atlas.
+        const preview = getDerivedMiniMapImagePath(publicMap.imageUrl);
+        if (tiled && preview) {
+            addPublicAssetPath(assetPaths, preview.replace(/\.mini\.webp$/, '.overview.webp'), { optional: true });
+        }
 
         if (Array.isArray(node.children)) {
             node.children.forEach(walkNode);

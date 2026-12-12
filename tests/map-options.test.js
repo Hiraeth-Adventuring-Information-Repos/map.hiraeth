@@ -19,6 +19,6 @@ assert.match(appSource, /const mapOptions = \{[\s\S]*zoomAnimation:\s*!prefersRe
 assert.match(appSource, /const mapOptions = \{[\s\S]*fadeAnimation:\s*false/);
 assert.match(appSource, /function handleSmoothWheelZoom\(event\) \{[\s\S]*event\.preventDefault\(\);[\s\S]*if \(prefersReducedMotion\(\)\) \{[\s\S]*map\.setZoomAround\(smoothWheelAnchorPoint, smoothWheelTargetZoom, \{ animate: false \}\);[\s\S]*return;[\s\S]*scheduleSmoothWheelFrame\(\);/);
 assert.match(appSource, /map\.getContainer\(\)\.addEventListener\('wheel', handleSmoothWheelZoom, \{ passive: false \}\);/);
-assert.match(appSource, /function zoomMapBy\(delta\) \{[\s\S]*map\.setZoom\(map\.getZoom\(\) \+ delta, getZoomAnimationOptions\(\)\);/);
+assert.match(appSource, /function zoomMapBy\(delta\) \{[\s\S]*const options = getZoomAnimationOptions\(\);\s*map\.setZoom\(map\.getZoom\(\) \+ delta, options\);/);
 
 console.log('map options regression checks passed');

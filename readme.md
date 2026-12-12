@@ -52,6 +52,16 @@ npm run preview
 
 Open the URL printed by the preview server. It serves the current viewer source and looks for generated tiles in `.cache/pages-tiles/` and `dist/tile/`. Refresh the browser to see source edits. Rerun `npm run build:pages` after changing map artwork.
 
+Fair, Stomion and Castgate use a 512 px `.overview.webp` on small map views. The same file serves as the preview, fitted map and minimap until zooming requires more detail. The ordinary `.mini.webp` remains available for larger views. When replacing artwork for one of these maps, update both files. Generate the overview from the original at the correct aspect ratio and inspect fine labels at the fitted zoom. For example, to regenerate Fair with ImageMagick and FFmpeg, run the following from the project root.
+
+```sh
+convert maps/Fair-Content.webp -auto-orient -resize '512x384!' -depth 8 rgb:- |
+  ffmpeg -f rawvideo -pixel_format rgb24 -video_size 512x384 -i pipe:0 \
+    -vcodec libwebp -pix_fmt bgra -compression_level 6 -quality 84 -frames:v 1 maps/Fair-Content.overview.webp
+```
+
+Stomion uses the same dimensions. Castgate uses 512 × 512. The regular Pages build copies these checked-in files and needs no extra encoder.
+
 ## Validation And Deployment
 
 Routing is an experimental URL opt-in. Add `?routing=1` before the map hash, for example `/index.html?routing=1#Astrousia-s=o`. Normal URLs hide Directions, building address hit areas and routing shortcuts, and skip loading the routing scripts and address stylesheet. Embedded views also skip these assets. Routing assets are cached for offline reuse after an opted-in visit; installation does not download them. The flag is retained during map navigation and sharing; it is never saved as a browser preference.

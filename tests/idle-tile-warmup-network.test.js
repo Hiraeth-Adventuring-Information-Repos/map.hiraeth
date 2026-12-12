@@ -33,8 +33,8 @@ function createWarmup({ mobile = false, count = 8, performance = {}, onIdle, onF
         scheduleIdleTask(resolve) { idleSlices++; onIdle?.(context, idleSlices); resolve(); },
         async fetch(url, options) {
             requests.push({ url, options });
-            await onFetch?.(context, requests.length);
-            return { ok: true, async blob() {} };
+            const response = await onFetch?.(context, requests.length);
+            return response ?? { ok: true, async blob() {} };
         },
         createSimpleCrsTileLayer(url, options) {
             const handlers = {};
@@ -46,7 +46,7 @@ function createWarmup({ mobile = false, count = 8, performance = {}, onIdle, onF
             };
             return layer;
         },
-        setTimeout, clearTimeout
+        setTimeout, clearTimeout, queueMicrotask
     };
     vm.createContext(context);
     vm.runInContext(warmupSource, context);
@@ -91,12 +91,15 @@ for (const mobile of [false, true]) {
 }
 
 for (const [label, navigator, allowed] of [
-    ['missing navigator', undefined, true],
-    ['missing connection', {}, true],
-    ['unknown network', { connection: { effectiveType: 'unknown' } }, true],
+    ['missing navigator', undefined, false],
+    ['missing connection', {}, false],
+    ['missing network hint', { connection: {} }, false],
+    ['unknown network', { connection: { effectiveType: 'unknown' } }, false],
+    ['Mozilla fast connection', { mozConnection: { effectiveType: ' 4G ' } }, true],
+    ['WebKit fast connection', { webkitConnection: { effectiveType: '4g' } }, true],
     ['slow 2G', { connection: { effectiveType: ' slow-2G ' } }, false],
     ['Mozilla 3G', { mozConnection: { effectiveType: '3g' } }, false],
-    ['WebKit data saving', { webkitConnection: { saveData: true } }, false]
+    ['WebKit data saving', { webkitConnection: { effectiveType: '4g', saveData: true } }, false]
 ]) {
     test(`${label} ${allowed ? 'allows' : 'skips'} idle detail`, async () => {
         const warmup = createWarmup();
@@ -115,9 +118,34 @@ test('disabled idle detail never schedules a batch', async () => {
     assert.deepEqual(warmup.requests, []);
 });
 
+for (const [label, fail] of [
+    ['HTTP error', () => ({ ok: false })],
+    ['fetch rejection', () => { throw new Error('Network error'); }],
+    ['body read failure', () => ({ ok: true, async blob() { throw new Error('Interrupted'); } })]
+]) {
+    for (const batch of [1, 2]) {
+        test(`${label} in batch ${batch} stops idle detail without another delay or batch`, async () => {
+            const warmup = createWarmup({
+                count: 12,
+                performance: { idleTileWarmupBatchDelayMs: 80 },
+                onFetch(context, count) { if (count === batch * 4) return fail(); }
+            });
+            let delays = 0;
+            warmup.context.setTimeout = resolve => { delays++; resolve(); };
+            await warmup.run();
+            assert.equal(delays, batch - 1);
+            assert.equal(warmup.idleSlices, batch);
+            assert.equal(warmup.requests.length, batch * 4);
+            assert.equal(warmup.context.idleTileWarmupController, null);
+            assert.deepEqual(warmup.layers, []);
+        });
+    }
+}
+
 for (const [label, cancel] of [
     ['generation cancellation', context => context.cancelIdleTileWarmup()],
     ['map switch', context => { context.currentMapData = {}; }],
+    ['connection hint lost', context => { context.navigator.connection = undefined; }],
     ['data saving enabled', context => { context.navigator.connection.saveData = true; }],
     ['3G network', context => { context.navigator.connection.effectiveType = ' 3G '; }],
     ['slow network', context => { context.navigator.connection.effectiveType = '2g'; }],
@@ -150,10 +178,23 @@ test('cancelled generation cannot reveal a late detail-layer load', async () => 
     const layer = warmup.layers[0];
     warmup.context.cancelIdleTileWarmup();
     layer.handlers.load();
+    await Promise.resolve();
     assert.equal(layer.opacity, undefined);
     assert.equal(warmup.context.idleDetailTileLayer, null);
 });
 
+
+test('invalid tile images are removed after Leaflet finishes its load callback', async () => {
+    const warmup = createWarmup();
+    await warmup.run();
+    const layer = warmup.layers[0];
+    layer.handlers.tileerror();
+    layer.handlers.load();
+    assert.equal(warmup.context.idleDetailTileLayer, layer);
+    await Promise.resolve();
+    assert.equal(warmup.context.idleDetailTileLayer, null);
+    assert.equal(layer.opacity, undefined);
+});
 
 test('cancellation aborts every pending response body and settles without detail', async () => {
     const warmup = createWarmup();

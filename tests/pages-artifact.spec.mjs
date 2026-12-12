@@ -17,6 +17,94 @@ test.describe('built routing payloads', () => {
     });
     test.afterAll(async () => { if (builtServer) await new Promise(resolve => builtServer.close(resolve)); });
 
+    test('one overview covers the narrow map and minimap until detail is needed', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        // The fixture sets no-store, so verify that all consumers use one versioned URL.
+        const requested = new Set();
+        page.on('request', request => {
+            const url = new URL(request.url());
+            if (/\/(maps\/Fair-Content.*\.webp|tile\/main_continent\/.*)$/.test(url.pathname)) requested.add(url.pathname + url.search);
+        });
+        await page.goto(`${builtBase}/index.html`);
+        const overview = page.locator('#map .map-preview-layer');
+        const detail = page.locator('#map .map-tile-layer .leaflet-tile-loaded');
+        await expect(overview).toBeVisible();
+        await expect(page.locator('#loading-indicator')).toBeHidden();
+        await expect(overview).toHaveJSProperty('naturalWidth', 512);
+        await expect(overview).toHaveJSProperty('naturalHeight', 384);
+        await expect(overview).toHaveAttribute('src', /Fair-Content\.overview\.webp/);
+        await expect(page.locator('.leaflet-control-minimap .leaflet-image-layer')).toHaveAttribute('src', await overview.getAttribute('src'));
+        const expected = '/maps/Fair-Content.overview.webp?v=' + await page.evaluate(() => window.APP_ASSET_VERSION);
+        expect([...requested]).toEqual([expected]);
+
+        await page.evaluate(() => map.setZoom(-3, { animate: false }));
+        await expect(detail.first()).toBeVisible();
+        await expect(detail.first()).toHaveAttribute('src', /tile\/main_continent\/2\//);
+        await page.evaluate(() => map.fitBounds(currentBounds, { animate: false }));
+        await expect(detail).toHaveCount(0);
+        await expect(overview).toBeVisible();
+        await page.setViewportSize({ width: 1200, height: 900 });
+        await expect(detail.first()).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(detail).toHaveCount(0);
+        await expect(overview).toBeVisible();
+        expect([...requested].filter(url => url.startsWith('/maps/'))).toEqual([expected]);
+    });
+
+    test('a failed overview restores ordinary tiles and usable controls', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        let failed = false;
+        await page.route('**/maps/Fair-Content.overview.webp*', route => {
+            failed = true;
+            return route.fulfill({ status: 503, body: 'Unavailable' });
+        });
+        await page.goto(`${builtBase}/index.html`);
+        await expect(page.locator('#map .leaflet-tile-loaded[src*="tile/main_continent/1/"]').first()).toBeVisible();
+        await expect(page.locator('#loading-indicator')).toBeHidden();
+        expect(failed).toBe(true);
+        await page.evaluate(() => map.setZoom(-3, { animate: false }));
+        await expect(page.locator('#map .leaflet-tile-loaded[src*="tile/main_continent/2/"]').first()).toBeVisible();
+    });
+
+    test('Retry remains usable when both previews and all tiles fail', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        const raster = /\/(?:maps\/Fair-Content\.(?:mini|overview)\.webp|tile\/main_continent\/)/;
+        await page.route(raster, route => route.fulfill({ status: 503, body: 'Unavailable' }));
+        await page.goto(`${builtBase}/index.html`);
+        const retry = page.getByRole('button', { name: 'Retry', exact: true });
+        await expect(retry).toBeVisible();
+        await page.unroute(raster);
+        await retry.click();
+        await expect(page.locator('#loading-indicator')).toBeHidden();
+        await expect(page.locator('.map-preview-layer')).toHaveJSProperty('naturalWidth', 512);
+        expect(errors).toEqual([]);
+    });
+
+    test('resizing after a network downgrade cannot expand the optional detail layer', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'connection', { value: { effectiveType: '4g' } });
+        });
+        const nativeRequests = [];
+        page.on('request', request => {
+            if (request.url().includes('/tile/main_continent/5/')) nativeRequests.push(request.url());
+        });
+        await page.goto(`${builtBase}/index.html?view=3072,4096,-1#main_continent-s=c`);
+        await page.waitForFunction(() => typeof idleDetailTileLayer !== 'undefined' &&
+            idleDetailTileLayer?.options.opacity === 1, null, { timeout: 20000 });
+        expect(nativeRequests.length).toBeGreaterThan(0);
+        await page.evaluate(() => { navigator.connection.effectiveType = '3g'; });
+        nativeRequests.length = 0;
+        await page.setViewportSize({ width: 650, height: 844 });
+        await page.waitForFunction(() => map.getSize().x === 650 && !idleDetailTileLayer);
+        expect(nativeRequests).toEqual([]);
+        // Foreground zoom still needs full detail on a slow network.
+        await page.evaluate(() => map.setZoom(0, { animate: false }));
+        await expect(page.locator('.map-tile-layer .leaflet-tile-loaded[src*="tile/main_continent/5/"]').first()).toBeVisible();
+    });
+
     test('atlas index Retry survives a late preview and repeated failures with the sidebar intact', async ({ page }) => {
         let failAtlas = true;
         await page.route('**/maps/atlas-index.json*', route => failAtlas
@@ -47,6 +135,62 @@ test.describe('built routing payloads', () => {
         await page.waitForFunction(() => currentlyLoadedMapId === 'main_continent');
     });
 
+    test.describe('Back during a map switch', () => {
+        const city = 'The-Port-City-of-Stomion';
+        const fair = 'main_continent';
+
+        async function expectMap(page, id) {
+            await page.waitForFunction(id => location.hash.startsWith('#' + id + '-s=') &&
+                currentlyLoadedMapId === id && currentMapData?.id === id &&
+                currentImageLayer && map.hasLayer(currentImageLayer), id);
+            await expect(page.locator('#loading-indicator')).toBeHidden();
+        }
+
+        async function holdCitySwitch(page) {
+            let capture;
+            const pending = new Promise(resolve => { capture = resolve; });
+            await page.route(`**/maps/${city}.json*`, capture, { times: 1 });
+            await page.evaluate(id => navigateToMap(id), city);
+            return pending;
+        }
+
+        for (const outcome of ['success', 'failure']) {
+            test(`Fair stays mounted after a late ${outcome} and Forward opens Stomion`, async ({ page }) => {
+                await page.goto(`${builtBase}/index.html`);
+                await expectMap(page, fair);
+                const route = await holdCitySwitch(page);
+                await page.goBack();
+                await expectMap(page, fair);
+                if (outcome === 'success') await route.continue();
+                else await route.fulfill({ status: 503, body: 'Unavailable' });
+                await page.waitForFunction(id => !mapDefinitionPromiseCache.has(id), city);
+                await expectMap(page, fair);
+                await page.goForward();
+                await expectMap(page, city);
+            });
+        }
+
+        test('Back to the gallery cancels a pending selection and closing restores Fair', async ({ page }) => {
+            await page.goto(`${builtBase}/index.html?gallery=true`);
+            await page.locator(`.map-chooser-card[data-map-id="${fair}"]`).click();
+            await expectMap(page, fair);
+            await page.goBack();
+            const close = page.locator('#map-chooser-close-btn');
+            await expect(close).toBeVisible();
+            const route = await holdCitySwitch(page);
+            await page.goBack();
+            await expect(close).toBeFocused();
+            await expect(page.locator('#map-bootstrap-preview')).toHaveCount(0);
+            await route.continue();
+            await page.waitForFunction(id => !mapDefinitionPromiseCache.has(id), city);
+            await expect(page.locator('#loading-indicator')).toBeHidden();
+            expect(await page.evaluate(() => [loadingMapId, loadingProgressInterval, currentlyLoadedMapId]))
+                .toEqual([null, null, fair]);
+            await close.click();
+            await expectMap(page, fair);
+        });
+    });
+
     for (const asset of ['maps/atlas-index.json', 'js/libs/lucide.min.js']) {
         test(`gallery startup recovers after a failed ${asset} request`, async ({ page }) => {
             const pattern = `**/${asset}*`;
@@ -66,8 +210,9 @@ test.describe('built routing payloads', () => {
         test.describe(() => {
             test.use({ hasTouch: mobile });
             test(`linked maps wait for activation on ${mobile ? 'mobile 3G' : 'desktop'}`, async ({ page }) => {
+                // Castgate fits a single overview even in a 1280 × 720 desktop window.
+                await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
                 if (mobile) {
-                    await page.setViewportSize({ width: 390, height: 844 });
                     await page.addInitScript(() => {
                         Object.defineProperty(navigator, 'connection', { value: { effectiveType: '3g' } });
                     });
@@ -91,13 +236,88 @@ test.describe('built routing payloads', () => {
                 else await link.press('Enter');
                 await page.waitForFunction(() => currentlyLoadedMapId === 'castgate');
                 await expect(page.locator('#loading-indicator')).toBeHidden();
-                await expect(page.locator('.leaflet-tile-loaded[src*="tile/castgate/"]').first()).toBeVisible();
+                if (mobile) {
+                    const overview = page.locator('.map-preview-layer[src*="castgate.overview.webp"]');
+                    await expect(overview).toBeVisible();
+                    await expect(overview).toHaveJSProperty('naturalWidth', 512);
+                    expect([...new Set(requests.filter(url => url.endsWith('.webp')))]).toEqual(['/maps/castgate.overview.webp']);
+                } else {
+                    await expect(page.locator('.leaflet-tile-loaded[src*="tile/castgate/"]').first()).toBeVisible();
+                    expect(requests.some(url => url.endsWith('.overview.webp'))).toBe(false);
+                }
                 await page.waitForTimeout(1200);
                 expect(requests.filter(url => url.endsWith('.json'))).toEqual(['/maps/castgate.json']);
                 expect(requests.some(url => url.includes('Stomion'))).toBe(false);
             });
         });
     }
+
+    test('a narrower map fits before Leaflet raises the zoom floor', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'connection', { value: { effectiveType: '3g' } });
+        });
+        const city = 'The-Port-City-of-Stomion';
+        const tiles = [];
+        page.on('request', request => {
+            const path = new URL(request.url()).pathname;
+            if (path.startsWith(`/tile/${city}/`)) tiles.push(path);
+        });
+        const waitForMap = async id => {
+            await page.waitForFunction(id => typeof currentlyLoadedMapId !== 'undefined' && currentlyLoadedMapId === id, id);
+            await expect(page.locator('#loading-indicator')).toBeHidden();
+        };
+        await page.goto(`${builtBase}/index.html#main_continent-s=c`);
+        await waitForMap('main_continent');
+        const fairZoom = await page.evaluate(() => map.getZoom());
+        expect(fairZoom).toBeLessThan(-4);
+
+        await page.evaluate(id => {
+            window.observedZoomAnimations = [];
+            map.on('zoomanim', event => window.observedZoomAnimations.push(event.zoom));
+            navigateToMap(id);
+        }, city);
+        await waitForMap(city);
+        // Leaflet queues a competing zoom on the next frame even when fitBounds is synchronous.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const view = await page.evaluate(() => ({
+            zoom: map.getZoom(), fit: map.getBoundsZoom(L.latLngBounds(currentBounds)),
+            floor: map.getMinZoom(), animations: window.observedZoomAnimations
+        }));
+        expect(view.animations).toEqual([]);
+        expect(view.floor).toBe(-4);
+        expect(view.zoom).toBeCloseTo(view.fit, 6);
+        if (tiles.length) {
+            expect(tiles).toHaveLength(4);
+            expect(new Set(tiles).size).toBe(4);
+            expect(tiles.every(path => path.startsWith(`/tile/${city}/1/`))).toBe(true);
+        } else {
+            await expect(page.locator(`.map-preview-layer[src*="${city}.overview.webp"]`)).toBeVisible();
+        }
+
+        await page.evaluate(() => navigateToMap('main_continent'));
+        await waitForMap('main_continent');
+        expect(await page.evaluate(() => map.getMinZoom())).toBeCloseTo(fairZoom, 6);
+        expect(await page.evaluate(() => map.getZoom())).toBeCloseTo(fairZoom, 6);
+    });
+
+    test('a cached destination fits when selected in the same frame as a zoom', async ({ page }) => {
+        await page.setViewportSize({ width: 1250, height: 850 });
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.goto(`${builtBase}/index.html#main_continent-s=c`);
+        await page.waitForFunction(() => typeof currentlyLoadedMapId !== 'undefined' &&
+            currentlyLoadedMapId === 'main_continent' && loadingIndicator.style.display === 'none');
+        const city = 'The-Port-City-of-Stomion';
+        await page.evaluate(async id => {
+            await getMapDefinition(id);
+            zoomMapBy(SMOOTH_ZOOM_STEP);
+            navigateToMap(id);
+        }, city);
+        await page.waitForFunction(id => currentlyLoadedMapId === id && !map._animatingZoom &&
+            loadingIndicator.style.display === 'none', city);
+        expect(await page.evaluate(() => isMapAtOverview(L.latLngBounds(currentBounds).getCenter(), map.getSize()))).toBe(true);
+    });
 
     test('map overview refits across viewport sizes and shared views retain their center and zoom', async ({ page }) => {
         const mapId = 'The-Port-City-of-Stomion';

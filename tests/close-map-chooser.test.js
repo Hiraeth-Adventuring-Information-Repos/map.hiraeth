@@ -28,6 +28,7 @@ function extractFunctionSource(name) {
 let mapChooserElement = { hidden: false };
 let restoreMapChooserTriggerOnPopState = false;
 let currentlyLoadedMapId = 'main_continent';
+let currentImageLayer = null;
 let currentSidebarState = 'open';
 let mapData = [];
 let history = {
@@ -79,6 +80,16 @@ assert.equal(focusCalls, 1);
 mapChooserElement.hidden = true;
 closeMapChooserToMap();
 assert.deepEqual(loadMapCalls, [['main_continent', false]]);
+
+mapChooserElement.hidden = false;
+currentlyLoadedMapId = 'main_continent';
+loadMapCalls = [];
+closeMapChooserToMap({ restoreFocus: false });
+assert.deepEqual(loadMapCalls, [['main_continent', false]], 'the old map ID can outlive its layer');
+currentImageLayer = {};
+loadMapCalls = [];
+closeMapChooserToMap({ restoreFocus: false });
+assert.deepEqual(loadMapCalls, [], 'closing over an intact map should preserve its layer');
 
 let isRenderableMapEntry = () => true;
 let isMobileLayoutActive = false;
