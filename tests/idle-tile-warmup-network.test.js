@@ -90,10 +90,36 @@ for (const mobile of [false, true]) {
     });
 }
 
+for (const [label, navigator, allowed] of [
+    ['missing navigator', undefined, true],
+    ['missing connection', {}, true],
+    ['unknown network', { connection: { effectiveType: 'unknown' } }, true],
+    ['slow 2G', { connection: { effectiveType: ' slow-2G ' } }, false],
+    ['Mozilla 3G', { mozConnection: { effectiveType: '3g' } }, false],
+    ['WebKit data saving', { webkitConnection: { saveData: true } }, false]
+]) {
+    test(`${label} ${allowed ? 'allows' : 'skips'} idle detail`, async () => {
+        const warmup = createWarmup();
+        warmup.context.navigator = navigator;
+        await warmup.run();
+        assert.equal(warmup.requests.length, allowed ? warmup.candidates.length : 0);
+        assert.equal(warmup.layers.length, allowed ? 1 : 0);
+    });
+}
+
+test('disabled idle detail never schedules a batch', async () => {
+    const warmup = createWarmup();
+    warmup.context.getConfigValue = () => false;
+    await warmup.run();
+    assert.equal(warmup.idleSlices, 0);
+    assert.deepEqual(warmup.requests, []);
+});
+
 for (const [label, cancel] of [
     ['generation cancellation', context => context.cancelIdleTileWarmup()],
     ['map switch', context => { context.currentMapData = {}; }],
     ['data saving enabled', context => { context.navigator.connection.saveData = true; }],
+    ['3G network', context => { context.navigator.connection.effectiveType = ' 3G '; }],
     ['slow network', context => { context.navigator.connection.effectiveType = '2g'; }],
     ['hidden document', context => { context.document.hidden = true; }]
 ]) {

@@ -47,6 +47,43 @@ test.describe('built routing payloads', () => {
         await page.waitForFunction(() => currentlyLoadedMapId === 'main_continent');
     });
 
+    for (const mobile of [false, true]) {
+        test.describe(() => {
+            test.use({ hasTouch: mobile });
+            test(`linked maps wait for activation on ${mobile ? 'mobile 3G' : 'desktop'}`, async ({ page }) => {
+                if (mobile) {
+                    await page.setViewportSize({ width: 390, height: 844 });
+                    await page.addInitScript(() => {
+                        Object.defineProperty(navigator, 'connection', { value: { effectiveType: '3g' } });
+                    });
+                }
+                const requests = [];
+                page.on('request', request => {
+                    const pathname = new URL(request.url()).pathname;
+                    if (/^\/(?:maps|tile)\/(?:castgate|The-Port-City-of-Stomion)[./]/.test(pathname)) requests.push(pathname);
+                });
+                await page.goto(`${builtBase}/index.html`);
+                await page.waitForFunction(() => currentlyLoadedMapId === 'main_continent');
+                await expect(page.locator('#loading-indicator')).toBeHidden();
+                await page.evaluate(() => focusPOI('Castgate'));
+                const link = page.locator('[data-linked-map-id="castgate"]');
+                await expect(link).toBeVisible();
+                // Cross the idle callback deadline and its setTimeout fallback before activating the link.
+                await page.waitForTimeout(1200);
+                expect(requests).toEqual([]);
+
+                if (mobile) await link.tap();
+                else await link.press('Enter');
+                await page.waitForFunction(() => currentlyLoadedMapId === 'castgate');
+                await expect(page.locator('#loading-indicator')).toBeHidden();
+                await expect(page.locator('.leaflet-tile-loaded[src*="tile/castgate/"]').first()).toBeVisible();
+                await page.waitForTimeout(1200);
+                expect(requests.filter(url => url.endsWith('.json'))).toEqual(['/maps/castgate.json']);
+                expect(requests.some(url => url.includes('Stomion'))).toBe(false);
+            });
+        });
+    }
+
     test('map overview refits across viewport sizes and shared views retain their center and zoom', async ({ page }) => {
         const mapId = 'The-Port-City-of-Stomion';
         const openMap = async (search = '') => {

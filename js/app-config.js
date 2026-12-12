@@ -260,9 +260,6 @@
                 idleTileWarmupMobileMaxTiles: 192,
                 idleTileUpgradeMaxTiles: 160,
                 idleTileUpgradeMobileMaxTiles: 72,
-                linkedMapPrefetchLimit: 3,
-                prefetchImages: true,
-                prefetchJson: true,
                 serviceWorker: true
             };
     }

@@ -70,11 +70,6 @@ const mapDefinitionPromiseCache = new Map();
 let currentMapData = null;
 let loadRequestToken = 0;
 let mapRasterLoad = null;
-const prefetchedJsonUrls = new Set();
-const prefetchedImageUrls = new Set();
-let prefetchImageQueue = [];
-let prefetchImageInFlight = false;
-let scheduledPrefetchIdleId = null;
 let idleTileWarmupTimer = null;
 let idleTileWarmupGeneration = 0;
 let idleTileWarmupController = null;
@@ -3468,7 +3463,7 @@ function isIdleTileWarmupAllowed() {
         : null;
     if (!connection) return true;
     if (connection.saveData) return false;
-    return !/^(?:slow-)?2g$/i.test(String(connection.effectiveType || ''));
+    return !/^(?:slow-2g|2g|3g)$/i.test(String(connection.effectiveType || '').trim());
 }
 
 function removeIdleDetailTileLayer() {
@@ -4679,7 +4674,6 @@ async function getMapDefinition(mapId, preResolvedMap = null) {
                 ...manifestEntry,
                 ...mapDefinition
             };
-            prefetchedJsonUrls.add(withAssetVersion(dataUrl));
             mapDefinitionCache.set(mapId, mergedDefinition);
             mapDefinitionPromiseCache.delete(mapId);
             return mergedDefinition;
@@ -4756,7 +4750,6 @@ async function ensureAtlasSearchIndexLoaded() {
             }
             atlasSearchIndex = prepareAtlasSearchIndex(entries);
             atlasSearchIndexLoaded = true;
-            prefetchedJsonUrls.add(withAssetVersion(atlasSearchIndexUrl));
             return atlasSearchIndex;
         })
         .catch((error) => {
@@ -4987,15 +4980,6 @@ function scheduleIdleTask(callback, timeout = 900) {
     return window.setTimeout(() => callback({ didTimeout: false, timeRemaining: () => 0 }), Math.min(timeout, 400));
 }
 
-function cancelIdleTask(id) {
-    if (id == null) return;
-    if (typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(id);
-        return;
-    }
-    clearTimeout(id);
-}
-
 function registerServiceWorker() {
     if (!getFeatureFlag('serviceWorker', true) || getConfigValue('performance.serviceWorker', true) === false) return;
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -5011,104 +4995,6 @@ function registerServiceWorker() {
             }, 2500);
         }, 1200);
     }, { once: true });
-}
-
-function shouldAvoidOptionalPrefetch(connection = (typeof navigator !== 'undefined' ? navigator.connection : null)) {
-    if (!connection) return false;
-    if (connection.saveData === true) return true;
-    return /^(slow-)?2g$/i.test(String(connection.effectiveType || '').trim());
-}
-
-async function prefetchJsonAsset(url) {
-    if (shouldAvoidOptionalPrefetch()) return;
-    if (getConfigValue('performance.prefetchJson', true) === false) return;
-    const normalizedUrl = withAssetVersion(url);
-    if (!url || prefetchedJsonUrls.has(normalizedUrl)) return;
-    prefetchedJsonUrls.add(normalizedUrl);
-    try {
-        await fetch(normalizedUrl, { credentials: 'same-origin' });
-    } catch {
-        prefetchedJsonUrls.delete(normalizedUrl);
-    }
-}
-
-function prefetchImageAsset(url) {
-    if (shouldAvoidOptionalPrefetch()) return;
-    if (getConfigValue('performance.prefetchImages', true) === false) return;
-    const normalizedUrl = withAssetVersion(url);
-    if (!url || prefetchedImageUrls.has(normalizedUrl)) return;
-    prefetchedImageUrls.add(normalizedUrl);
-    prefetchImageQueue.push(normalizedUrl);
-    drainPrefetchImageQueue();
-}
-
-function prefetchMapImageAsset(mapInfo) {
-    if (!mapInfo || getMapTileSource(mapInfo)) return;
-    prefetchImageAsset(getPreferredMapImageUrl(mapInfo));
-}
-
-function drainPrefetchImageQueue() {
-    if (prefetchImageInFlight || prefetchImageQueue.length === 0) return;
-    const nextUrl = prefetchImageQueue.shift();
-    if (!nextUrl) return;
-    prefetchImageInFlight = true;
-    const img = new Image();
-    const finalize = () => {
-        prefetchImageInFlight = false;
-        drainPrefetchImageQueue();
-    };
-    img.onload = finalize;
-    img.onerror = () => {
-        prefetchedImageUrls.delete(nextUrl);
-        finalize();
-    };
-    img.src = nextUrl;
-}
-
-function collectLinkedMapPrefetchCandidates(mapDefinition) {
-    const candidateIds = new Set();
-    const maybeAdd = (mapId) => {
-        const normalizedId = String(mapId || '').trim();
-        if (!normalizedId || normalizedId === currentlyLoadedMapId) return;
-        const target = findMapRecursive(mapData, normalizedId);
-        if (isRenderableMapEntry(target)) {
-            candidateIds.add(normalizedId);
-        }
-    };
-
-    getVisiblePoints(mapDefinition).forEach((point) => maybeAdd(point.linkedMapId));
-    getVisibleRegions(mapDefinition).forEach((region) => maybeAdd(region.linkedMapId));
-    getVisibleLines(mapDefinition).forEach((line) => maybeAdd(line.linkedMapId));
-
-    return Array.from(candidateIds);
-}
-
-function schedulePostLoadPrefetch(mapDefinition) {
-    if (isEmbeddedView || !mapDefinition) return;
-    if (scheduledPrefetchIdleId) {
-        cancelIdleTask(scheduledPrefetchIdleId);
-        scheduledPrefetchIdleId = null;
-    }
-
-    scheduledPrefetchIdleId = scheduleIdleTask(() => {
-        scheduledPrefetchIdleId = null;
-        const currentManifest = findMapRecursive(mapData, mapDefinition.id);
-        if (currentManifest) {
-            prefetchJsonAsset(getMapDataUrl(currentManifest));
-            prefetchMapImageAsset(currentManifest);
-        }
-
-        collectLinkedMapPrefetchCandidates(mapDefinition)
-            .slice(0, Math.max(0, Math.round(getPerformanceNumber('linkedMapPrefetchLimit', 3))))
-            .forEach((candidateId, index) => {
-                const candidateEntry = findMapRecursive(mapData, candidateId);
-                if (!candidateEntry) return;
-                prefetchJsonAsset(getMapDataUrl(candidateEntry));
-                if (index === 0) {
-                    prefetchMapImageAsset(candidateEntry);
-                }
-            });
-    });
 }
 
 // --- Function to Set Sidebar State ---
@@ -7606,7 +7492,6 @@ function finalizeMapUI(requestedMapId, selectedMap) {
     currentlyLoadedMapId = requestedMapId;
     safeSetStorage(UX_STORAGE_KEYS.lastMapId, requestedMapId);
     loadingMapId = null;
-    schedulePostLoadPrefetch(selectedMap);
     syncSidebarPanels();
 
     if (!isEmbeddedView && window.innerWidth <= MOBILE_LAYOUT_BREAKPOINT && !container.classList.contains('sidebar-collapsed')) {
@@ -7876,9 +7761,6 @@ function setupMapLayers(selectedMap, requestedMapId, mapImageUrl, updateHash) {
     currentMapPreviewLayer = createMapPreviewLayer(selectedMap, currentBounds);
     currentImageLayer = baseLayer.layer;
     currentMapBaseLayerMode = baseLayer.mode;
-    if (currentMapBaseLayerMode === 'image') {
-        prefetchedImageUrls.add(withAssetVersion(mapImageUrl));
-    }
     return true;
 }
 
@@ -8032,7 +7914,6 @@ function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingA
         }
         currentImageLayer = fallbackLayer;
         currentMapBaseLayerMode = 'image';
-        prefetchedImageUrls.add(withAssetVersion(mapImageUrl));
         currentImageLayer.on('load', finishDetailLoading);
         currentImageLayer.on('error', abortImageLoad);
         preloadImg.onload = finishDetailLoading;
@@ -10076,7 +9957,6 @@ async function loadMapData() {
         if (!atlas || !Array.isArray(atlas.tree)) {
             throw new Error('Atlas index is missing a valid tree.');
         }
-        prefetchedJsonUrls.add(withAssetVersion('maps/atlas-index.json'));
 
         if (loadingIndicator && loadingIndicator.querySelector('.progress-bar')) {
             loadingIndicator.querySelector('.progress-bar').style.width = '30%';

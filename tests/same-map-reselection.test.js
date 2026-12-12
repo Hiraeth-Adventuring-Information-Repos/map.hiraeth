@@ -30,7 +30,7 @@ function createHarness({ loaded = true, search = '', hash = '#a-c', getDefinitio
         currentSidebarState: 'c', loadRequestToken: 5, loadingMapId: null, mapRasterLoad: null,
         loadingIndicator: { style: { display: 'none' } }, loadingProgressInterval: null, loadingProgress: 0,
         measurements: [{ distance: 25 }], poiSearchInput: { value: 'tavern' },
-        window: { location }, prefetchedImageUrls: new Set(), isMobileLayoutActive: false,
+        window: { location }, isMobileLayoutActive: false,
         map: { removeLayer() {}, fitBounds() {} }, L: { imageOverlay: layer },
         allMapMarkersById: new Map(), allMapMarkersByName: new Map(),
         SEARCH_SCOPE_MAP: 'map', SEARCH_SCOPE_ATLAS: 'atlas', setSearchScope() {},

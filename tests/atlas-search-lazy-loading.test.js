@@ -27,7 +27,6 @@ let atlasSearchIndexPromise = null;
 let fetchCalls = 0;
 let resolveFetch;
 const searchMetaMessages = [];
-const prefetchedJsonUrls = new Set();
 const searchScopeAtlasBtn = {
     disabled: false,
     attributes: {},
@@ -48,10 +47,6 @@ function fetchJsonAsset(url) {
     return new Promise((resolve) => {
         resolveFetch = resolve;
     });
-}
-
-function withAssetVersion(url) {
-    return `${url}?v=test`;
 }
 
 function setSearchMeta(message) {
@@ -103,7 +98,6 @@ async function main() {
     assert.equal(searchScopeAtlasBtn.disabled, false);
     assert.equal('aria-busy' in searchScopeAtlasBtn.attributes, false);
     assert.equal('aria-disabled' in searchScopeAtlasBtn.attributes, false);
-    assert.equal(prefetchedJsonUrls.has('maps/atlas-search-index.json?v=test'), true);
 
     assert.equal(atlasScopeActionStillOwnsFocus(focusBeforeLoad, focusBeforeLoad), true);
     assert.equal(atlasScopeActionStillOwnsFocus(focusBeforeLoad, searchScopeAtlasBtn), true);
