@@ -9982,6 +9982,9 @@ async function loadMapData() {
 
     } catch (error) {
         console.error('Error loading map data:', error);
+        // An open gallery hides the entire viewer, including the Retry control.
+        // Its URL remains intact so a successful retry reopens the gallery.
+        setMapChooserVisible(false);
         // The preview's progress-only overlay hides the message and ignores clicks.
         document.documentElement.classList.remove('bootstrap-map-preview-loading');
         const message = getConfigValue('copy.loading.mapIndexError', 'Error loading map index. Check your connection and press Retry.');

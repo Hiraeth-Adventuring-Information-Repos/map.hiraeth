@@ -96,8 +96,8 @@ assert.match(
 
 assert.match(
     appSource,
-    /async function loadMapData\(\) \{[\s\S]*if \(loadingIndicator && !hasBootstrapMapPreview\(\)\) \{/,
-    'loadMapData should not re-show the loader while the bootstrap map preview is mounted.'
+    /async function loadMapData\(\) \{[\s\S]*if \(loadingIndicator && !document\.documentElement\.classList\.contains\('bootstrap-map-preview-loading'\)\) \{/,
+    'Only the progress-only preview state should suppress the full loader, so Retry can still show progress.'
 );
 
 assert.match(

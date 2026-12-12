@@ -47,6 +47,18 @@ test.describe('built routing payloads', () => {
         await page.waitForFunction(() => currentlyLoadedMapId === 'main_continent');
     });
 
+    test('an atlas failure in gallery mode exposes Retry and restores the gallery', async ({ page }) => {
+        await page.route('**/maps/atlas-index.json*', route => route.fulfill({ status: 503, body: 'Unavailable' }));
+        await page.goto(`${builtBase}/index.html?gallery=true`);
+        const retry = page.getByRole('button', { name: 'Retry', exact: true });
+        await expect(retry).toBeFocused();
+        await page.unroute('**/maps/atlas-index.json*');
+        await retry.click();
+        await expect(page.locator('#map-chooser .map-chooser-card').first()).toBeVisible();
+        await expect(page.locator('#loading-indicator')).toBeHidden();
+        expect(new URL(page.url()).searchParams.get('gallery')).toBe('true');
+    });
+
     for (const mobile of [false, true]) {
         test.describe(() => {
             test.use({ hasTouch: mobile });
