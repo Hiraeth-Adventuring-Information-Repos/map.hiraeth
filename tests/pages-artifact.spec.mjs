@@ -17,6 +17,36 @@ test.describe('built routing payloads', () => {
     });
     test.afterAll(async () => { if (builtServer) await new Promise(resolve => builtServer.close(resolve)); });
 
+    test('atlas index Retry survives a late preview and repeated failures with the sidebar intact', async ({ page }) => {
+        let failAtlas = true;
+        await page.route('**/maps/atlas-index.json*', route => failAtlas
+            ? route.fulfill({ status: 503, body: 'Unavailable' })
+            : route.continue());
+        let releasePreview;
+        const previewGate = new Promise(resolve => { releasePreview = resolve; });
+        await page.route('**/maps/Fair-Content.mini.webp*', async route => {
+            await previewGate;
+            await route.continue();
+        });
+
+        await page.goto(`${builtBase}/index.html`, { waitUntil: 'domcontentloaded' });
+        const retry = page.getByRole('button', { name: 'Retry', exact: true });
+        await expect(retry).toBeFocused();
+        releasePreview();
+        await expect(page.locator('html')).toHaveClass(/bootstrap-map-preview-ready/);
+        await expect(page.locator('#loading-indicator .loading-text')).toBeVisible();
+        await expect(retry).toHaveAccessibleDescription(/map index.*Retry/i);
+        await expect(page.locator('#sidebar #map-list')).toBeAttached();
+        await retry.click();
+        await expect(retry).toBeFocused();
+        failAtlas = false;
+        await retry.click();
+
+        await expect(page.locator('#loading-indicator')).toBeHidden();
+        await expect(page.locator('#sidebar #map-list').getByRole('button', { name: 'Astrousia', exact: true })).toBeVisible();
+        await page.waitForFunction(() => currentlyLoadedMapId === 'main_continent');
+    });
+
     test('map overview refits across viewport sizes and shared views retain their center and zoom', async ({ page }) => {
         const mapId = 'The-Port-City-of-Stomion';
         const openMap = async (search = '') => {

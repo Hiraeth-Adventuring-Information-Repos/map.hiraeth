@@ -453,11 +453,11 @@
             </div>
 
             <div id="loading-indicator" class="initial-loader">
-                <div class="loading-text" aria-live="polite" aria-atomic="true">Loading Map Data...</div>
+                <div id="loading-message" class="loading-text" aria-live="polite" aria-atomic="true">Loading Map Data...</div>
                 <div class="progress-container">
                     <div class="progress-bar"></div>
                 </div>
-                <button id="loading-retry-btn" type="button">Retry</button>
+                <button id="loading-retry-btn" type="button" aria-describedby="loading-message">Retry</button>
             </div>
             <script>
                 (function mountBootstrapMapPreview() {

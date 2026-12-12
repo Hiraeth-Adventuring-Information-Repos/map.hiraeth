@@ -10060,7 +10060,7 @@ function setupKeyboardAndModalLogic() {
 async function loadMapData() {
     try {
         // Show loading indicator for data fetch
-        if (loadingIndicator && !hasBootstrapMapPreview()) {
+        if (loadingIndicator && !document.documentElement.classList.contains('bootstrap-map-preview-loading')) {
             loadingIndicator.style.display = 'flex';
             loadingIndicator.classList.add('initial-loader');
             const progressBar = loadingIndicator.querySelector('.progress-bar');
@@ -10102,25 +10102,18 @@ async function loadMapData() {
 
     } catch (error) {
         console.error('Error loading map data:', error);
+        // The preview's progress-only overlay hides the message and ignores clicks.
+        document.documentElement.classList.remove('bootstrap-map-preview-loading');
+        const message = getConfigValue('copy.loading.mapIndexError', 'Error loading map index. Check your connection and press Retry.');
         if (loadingIndicator) {
-            setLoadingMessage(
-                getConfigValue('copy.loading.mapIndexError', 'Error loading map index. Check your connection and press Retry.'),
-                { showSpinner: false, showProgress: false, showRetry: true }
-            );
-        }
-        // Optionally display an error message to the user in the UI
-        const rawErrorMessage = getConfigValue('copy.loading.mapIndexError', 'Could not load map data. Please try refreshing the page or check the console for details.');
-        const safeErrorMessage = typeof DOMPurify !== 'undefined'
-            ? DOMPurify.sanitize(rawErrorMessage)
-            : escapeHtml(rawErrorMessage);
-
-        if (sidebar) {
-            sidebar.innerHTML = `<h2>Error</h2><p>${safeErrorMessage}</p>`;
-        } else if (!loadingIndicator) {
+            loadingIndicator.style.display = 'flex';
+            setLoadingMessage(message, { showProgress: false, showRetry: true });
+            loadingRetryBtn?.focus();
+        } else {
             const errorDiv = document.createElement('div');
             errorDiv.className = 'fallback-error-notification';
             errorDiv.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#ff4444;color:#fff;padding:15px;border-radius:4px;z-index:9999;box-shadow:0 4px 6px rgba(0,0,0,0.1);';
-            errorDiv.innerHTML = `<strong>Error</strong>: ${safeErrorMessage}`;
+            errorDiv.textContent = message;
             document.body.appendChild(errorDiv);
         }
         trackAnalytics('map_index_load_failed', { reason: error?.message || 'unknown' });
