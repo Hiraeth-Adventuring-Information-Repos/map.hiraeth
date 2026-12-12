@@ -62,6 +62,14 @@ test('validating an existing artifact preserves every file and modification time
 
 const atlas = 'maps/atlas-index.json', base = 'maps/Fair-Content.json', routing = 'maps/routing/Fair-Content.json';
 for (const [label, corrupt, expected] of [
+    ['nested non-public encounter', f => f.change(base, value => {
+        value.encounterTables = [{ entries: [{ visibility: 'GM' }] }];
+    }), /Non-public visibility/],
+    ['non-public route', f => f.change(routing, value => { value.lines[0].visibility = 'gm'; }), /Non-public visibility/],
+    ['restricted search text', f => f.change('maps/atlas-search-index.json', value => {
+        value.searchIndex[0].searchText = 'Example GM Information';
+    }), /GM-only text/],
+    ['unreferenced non-public map', f => f.write('maps/unused.json', { visibility: 'gm' }), /Non-public visibility/],
     ['missing required file', f => fs.rmSync(path.join(f.root, 'index.html')), /Required Pages files missing/],
     ['forbidden file', f => f.write('map-editor.html', 'private'), /Forbidden editor/],
     ['legacy PNG', f => f.write('images/poi-icons/old.png', 'old'), /Legacy POI PNG/],

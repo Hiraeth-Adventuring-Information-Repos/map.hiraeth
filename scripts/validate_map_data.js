@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { assertPublicMapData } = require('./public_map_data.js');
 const { buildManifestTreeFromDocument, assertManifestCoverage } = require('./manifest_hierarchy.js');
 const { getManifestHierarchy } = require('./generate_atlas_index.js');
 
@@ -309,7 +310,8 @@ function validateAtlasIndex() {
 
 function validateAllJsonParses() {
     listJsonFiles(mapsDir).forEach((fullPath) => {
-        readJson(relativeFromRepo(fullPath));
+        const source = relativeFromRepo(fullPath);
+        assertPublicMapData(readJson(source), source);
     });
 }
 

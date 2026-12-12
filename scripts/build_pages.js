@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { assertPublicMapData } = require('./public_map_data.js');
 const { transformSync } = require('esbuild');
 const { generateTiles } = require('./generate_tiles.js');
 const { generateSharePages } = require('./generate_share_pages.js');
@@ -533,7 +534,9 @@ function readMapDocument(dataUrl) {
     const mapDocumentPath = resolveRepoPath(normalizedDataUrl);
     if (!fs.existsSync(mapDocumentPath)) return null;
 
-    return JSON.parse(fs.readFileSync(mapDocumentPath, 'utf8'));
+    const document = JSON.parse(fs.readFileSync(mapDocumentPath, 'utf8'));
+    assertPublicMapData(document, normalizedDataUrl);
+    return document;
 }
 
 function hasGeneratedTileSource(mapLike) {
@@ -553,6 +556,7 @@ function collectPublicMapAssetFiles() {
     assertExists(atlasIndexPath, 'maps/atlas-index.json');
 
     const atlasIndex = JSON.parse(fs.readFileSync(atlasIndexPath, 'utf8'));
+    assertPublicMapData(atlasIndex, 'maps/atlas-index.json');
     const assetPaths = new Set(['maps/atlas-index.json']);
 
     function walkNode(node) {

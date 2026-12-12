@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { assertPublicMapData } = require('./public_map_data.js');
 const { countFiles, forbiddenPublicFiles, assertPagesBundleSize } = require('./build_pages.js');
 const travel = require('../js/travel-network.js');
 
@@ -78,7 +79,9 @@ function validateDist(options = {}) {
                 else if (entry.isFile() && entry.name.endsWith('.json')) {
                     const relativePath = path.relative(distDir, fullPath);
                     const text = fs.readFileSync(fullPath, 'utf8').trim();
-                    if (text !== JSON.stringify(JSON.parse(text))) throw new Error(`Pages JSON is not compact: ${relativePath}`);
+                    const document = JSON.parse(text);
+                    assertPublicMapData(document, relativePath);
+                    if (text !== JSON.stringify(document)) throw new Error(`Pages JSON is not compact: ${relativePath}`);
                     if (relativePath.startsWith(`maps${path.sep}routing${path.sep}`) && !referencedPayloads.has(relativePath)) {
                         throw new Error(`Unreferenced routing payload: ${relativePath}`);
                     }

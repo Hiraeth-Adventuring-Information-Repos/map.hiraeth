@@ -13,7 +13,7 @@ function fixture(t, manifest, atlas = { tree: [], searchIndex: [] }) {
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     fs.mkdirSync(path.join(root, 'maps'));
     fs.mkdirSync(path.join(root, 'scripts'));
-    for (const file of ['validate_map_data.js', 'manifest_hierarchy.js', 'generate_atlas_index.js']) {
+    for (const file of ['validate_map_data.js', 'manifest_hierarchy.js', 'generate_atlas_index.js', 'public_map_data.js']) {
         fs.copyFileSync(path.join(__dirname, '../scripts', file), path.join(root, 'scripts', file));
     }
     fs.symlinkSync(path.join(__dirname, '../js'), path.join(root, 'js'), 'dir');

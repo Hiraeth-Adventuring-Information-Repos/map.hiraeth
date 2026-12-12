@@ -537,11 +537,6 @@
           "weight": 2,
           "result": "A merchant offers passage beyond the dome for half-price today only.",
           "visibility": "public"
-        },
-        {
-          "weight": 1,
-          "result": "Customs inspector flags contraband; a party member is quietly invited to look the other way—for a price.",
-          "visibility": "gm"
         }
       ]
     }

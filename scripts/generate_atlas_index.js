@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { assertPublicMapData } = require('./public_map_data.js');
 const { buildManifestTreeFromDocument, collectManifestHierarchy, assertManifestCoverage } = require('./manifest_hierarchy.js');
 
 const defaultTileSize = 256;
@@ -90,7 +91,9 @@ function buildGeneratorContext(repoRoot) {
 }
 
 function readJsonFile(fullPath) {
-    return JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    const document = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    assertPublicMapData(document, fullPath);
+    return document;
 }
 
 function readJsonFileIfExists(fullPath) {
