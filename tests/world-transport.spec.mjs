@@ -25,6 +25,8 @@ async function viewer(page, id) {
 }
 async function trip(page, from, to) {
     await page.locator('#travel-from').fill(from); await page.locator('#travel-to').fill(to);
+    // Finish editing before clicking the submit button beneath the mobile suggestions.
+    await page.locator('#travel-to').press('Tab');
     await page.getByRole('button', { name: 'Find route', exact: true }).click();
     await expect(page.locator('.travel-total')).toBeVisible();
 }

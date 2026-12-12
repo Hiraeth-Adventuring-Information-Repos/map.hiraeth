@@ -179,12 +179,12 @@ test('Atlas navigation expands every ancestor of a selected nested folder map', 
     await expect(page.getByRole('option').first()).toHaveText(/Fair › IceBeach/);
     const selected = page.locator('#map-list .folder-header[data-map-id="IceBeach"]');
     const fair = page.locator('#map-list .folder-header[data-map-id="main_continent"]');
-    await expect(fair.locator('.folder-main-action')).toHaveAttribute('aria-expanded', 'false');
+    await expect(fair.locator('[data-disclosure]')).toHaveAttribute('aria-expanded', 'false');
     await search.press('Enter');
     await page.waitForFunction(() => currentlyLoadedMapId === 'IceBeach');
     await expect(selected).toHaveClass(/active/);
-    await expect(fair.locator('.folder-main-action')).toHaveAttribute('aria-expanded', 'true');
-    await expect(selected.locator('.folder-main-action')).toHaveAttribute('aria-expanded', 'true');
+    await expect(fair.locator('[data-disclosure]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(selected.locator('[data-disclosure]')).toHaveAttribute('aria-expanded', 'true');
 });
 
 for (const width of [1440, 390]) {
