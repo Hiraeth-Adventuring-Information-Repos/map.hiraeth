@@ -40,6 +40,18 @@ You need a modern web browser, Node.js 22 or newer, and a local web server. Imag
    ```
 4. Open your browser and navigate to `http://localhost:8000`.
 
+### Preview source edits with tiles
+
+For a fresh checkout, run the following commands from the repository root. If you already built the bundle above, start with `npm run preview`.
+
+```sh
+npm ci
+npm run build:pages
+npm run preview
+```
+
+Open the URL printed by the preview server. It serves the current viewer source and looks for generated tiles in `.cache/pages-tiles/` and `dist/tile/`. Refresh the browser to see source edits. Rerun `npm run build:pages` after changing map artwork.
+
 ## Validation And Deployment
 
 Routing is an experimental URL opt-in. Add `?routing=1` before the map hash, for example `/index.html?routing=1#Astrousia-s=o`. Normal URLs hide Directions, building address hit areas and routing shortcuts, and skip loading the routing scripts and address stylesheet. Embedded views also skip these assets. Routing assets are cached for offline reuse after an opted-in visit; installation does not download them. The flag is retained during map navigation and sharing; it is never saved as a browser preference.
@@ -53,7 +65,7 @@ npm ci
 npm run publish:check
 ```
 
-The publish check regenerates the atlas index, validates map data, runs the unit suite, and builds the optimized GitHub Pages artifact in `dist/`. The Pages build minifies owned JS/CSS, compacts JSON, and moves cross-map search data into a lazy payload while preserving native-resolution map tiles. Generated tiles are reused from `.cache/pages-tiles` and only stale map fingerprints are rebuilt. Share JPEGs are reused from `.cache/pages-share-thumbnails` when source bytes and rendering settings match; cached bytes are checked for damage, and metadata HTML is regenerated every run. Both Pages workflows persist these caches separately. Both directories are generated and ignored by Git for new files; existing legacy files in `dist/` remain tracked.
+The publish check regenerates the atlas index, validates map data, runs the unit suite, and builds the optimized GitHub Pages artifact in `dist/`. The Pages build minifies owned JS/CSS, compacts JSON, and moves cross-map search data into a lazy payload while preserving native-resolution map tiles. Generated tiles are reused from `.cache/pages-tiles` and only stale map fingerprints are rebuilt. Share JPEGs are reused from `.cache/pages-share-thumbnails` when source bytes and rendering settings match; cached bytes are checked for damage, and metadata HTML is regenerated every run. Both Pages workflows persist these caches separately. Git ignores `dist/` and `.cache/`. Keep the generated `maps/atlas-index.json` tracked and commit its changes alongside the map sources.
 
 Run `npm run validate:dist` to check an existing `dist/` artifact without rebuilding or changing files. To check another build, use `npm run validate:dist -- /path/to/dist`. This checks required and forbidden files, tile fingerprints and native detail, runtime budgets, compact JSON, deferred search, and routing payload integrity. Both Pages workflows run this check before uploading their artifacts.
 
@@ -82,7 +94,7 @@ When changing browser-delivered JavaScript, CSS, map data, or tiles, bump `asset
 │   ├── [map_id].json   # Map data files (points, regions, etc.)
 │   └── [map_id].webp   # Map image files
 ├── scripts/            # Atlas, tile, validation, and Pages build tooling
-├── dist/               # Generated Pages artifact; some legacy files are tracked
+├── dist/               # Generated Pages artifact (ignored by Git)
 ├── sounds/
 │   └── *.mp3           # Ambient sound files
 └── images/

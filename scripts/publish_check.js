@@ -46,7 +46,7 @@ function getUnitTestFiles() {
 function printChangedFileSummary() {
     const status = runCapture('git', ['status', '--short', '--untracked-files=normal']);
     console.log('\nChanged files:');
-    if (!status) {
+    if (status === null) {
         console.log('  Unable to read git status.');
         return;
     }

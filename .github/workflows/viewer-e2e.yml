@@ -13,6 +13,14 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
+      - name: Check that generated Pages files stay untracked
+        run: |
+          tracked=$(git ls-files -- dist/)
+          if test -n "$tracked"; then
+            echo "::error::Generated Pages files are tracked. Run git rm -r --cached -- dist/ and commit the removal."
+            exit 1
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
