@@ -103,7 +103,7 @@ const { JSDOM } = require('jsdom');
     result = buildPopupHeader({ name: 'Location with Link' }, null, null);
     assert.ok(result.includes('<div class="popup-map-jump">'), 'Should contain map jump container');
     assert.ok(result.includes('<a href="#" data-popup-action="open-linked-map" data-linked-map-id="linked-map-id" title="Open map: Linked Map Name">'), 'Should contain map jump action data');
-    assert.ok(result.includes('<span>Open Linked Map Name map</span>'), 'Should contain span text for screen readers/label');
+    assert.equal(installPopup(result).root.querySelector('.popup-map-jump a').textContent, 'Open Linked Map Name map');
 
     // Test 6: No data.name, but safePronunciation present.
     reset();

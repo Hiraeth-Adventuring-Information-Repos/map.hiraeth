@@ -26,6 +26,7 @@ function harness(t, { mobile = true } = {}) {
     const byId = id => rendered(document.getElementById(id));
     const popupEvents = new Map();
     const context = {
+        rememberMapEntry() {},
         window: dom.window, document, URLSearchParams,
         map: {
             on(type, handler) { popupEvents.set(type, handler); },

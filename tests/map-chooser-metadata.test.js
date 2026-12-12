@@ -43,7 +43,8 @@ assert.equal(getMapChooserEditedText({ modifiedAt: 'not-a-date' }), '');
 assert.equal(getMapChooserEditedText({}), '');
 
 const chooserCardSource = extractFunctionSource('createMapChooserCard');
-assert.match(chooserCardSource, /Regions: \$\{getMapChooserRegionCount\(mapInfo\)\}/);
+assert.match(chooserCardSource, /if \(regionCount\) coverage\.push/);
+assert.match(chooserCardSource, /if \(mapInfo\.placeCount\) coverage\.push/);
 assert.match(chooserCardSource, /if \(edited\.textContent\) \{/);
 assert.doesNotMatch(appSource, /atlasGeneratedAt/);
 assert.doesNotMatch(chooserCardSource, /getMapDefinition|hydrateMapChooserCard/);

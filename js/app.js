@@ -86,7 +86,7 @@ let renderedSearchResults = [];
 let activeSearchResultIndex = -1;
 let activeSearchResultElement = null;
 const isFirefox = typeof navigator !== 'undefined' && /firefox|fxios/i.test(navigator.userAgent);
-const MOBILE_LAYOUT_BREAKPOINT = getPerformanceNumber('mobileBreakpoint', 768);
+const MOBILE_LAYOUT_BREAKPOINT = getPerformanceNumber('mobileBreakpoint', 900);
 const MOBILE_SURFACE_MODE_ATLAS = 'atlas';
 const MOBILE_SURFACE_MODE_SEARCH = 'search';
 const MOBILE_SURFACE_MODE_TOOLS = 'tools';
@@ -282,7 +282,120 @@ function zoomMapBy(delta) {
 
 // Register map interaction listeners
 map.on('moveend zoomend', updateURLWithMapView);
-map.on('popupopen', refreshLucideIcons);
+// Popup anchors can sit underneath the fixed tools, especially on direct links.
+function keepPopupReachable() {
+    const popup = map.getContainer().querySelector('.leaflet-popup-pane .leaflet-popup:last-child');
+    if (!popup) return;
+    const pane = map.getContainer().getBoundingClientRect();
+    const box = popup.getBoundingClientRect();
+    const left = pane.left + (isMobileLayoutActive ? 8 : 58);
+    const top = pane.top + (isMobileLayoutActive ? 106 : 50);
+    const right = pane.right - 10;
+    const bottom = pane.bottom - (isMobileLayoutActive ? 76 : 103);
+    const x = box.left < left ? box.left - left : Math.max(0, box.right - right);
+    const y = box.top < top ? box.top - top : Math.max(0, Math.min(box.top - top, box.bottom - bottom));
+    if (Math.abs(x) >= 1 || Math.abs(y) >= 1) map.panBy([Math.round(x), Math.round(y)], { animate: false });
+}
+
+// Intercept only ambiguous pointer hits. Search, keyboard and shared links
+// already identify one marker and can continue to use Leaflet's own popup.
+function spreadPins(event) {
+    if (!event.target.classList.contains('poi-custom-icon') || isMeasuringMultiPoint || isEmbeddedView) return;
+    const hits = [];
+    for (const marker of allMapMarkers) {
+        const icon = marker.getElement();
+        if (!icon || !map.hasLayer(marker)) continue;
+        const rect = icon.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) continue;
+        hits.push({ marker, icon, point: map.latLngToContainerPoint(marker.getLatLng()) });
+    }
+    if (hits.length < 2) return;
+    event.stopPropagation();
+    map.closePopup();
+    const fan = document.createElement('div');
+    fan.className = 'pin-fan';
+    fan.setAttribute('role', 'group');
+    fan.setAttribute('aria-label', 'Choose a place');
+    const origin = map.mouseEventToContainerPoint(event);
+    const size = map.getSize();
+    const count = hits.length;
+    const top = isMobileLayoutActive ? 74 : 46;
+    const bottom = size.y - (isMobileLayoutActive ? 78 : 102);
+    const columns = Math.min(Math.max(2, Math.floor((size.x - 12) / 100)), Math.max(2, Math.ceil(count / 2)));
+    const rows = Math.ceil(count / columns);
+    const width = Math.min(128, (size.x - 12) / columns);
+    const height = Math.min(110, (bottom - top) / rows);
+    if (height < 99) fan.classList.add('short');
+    const cx = Math.max(width * columns / 2 + 6, Math.min(size.x - width * columns / 2 - 6, origin.x));
+    const cy = Math.max(top, Math.min(bottom - rows * height, origin.y - rows * height / 2 - (rows === 1 ? 48 : 0)));
+
+    // Only the temporary buttons move. Each line starts at the true pin tip.
+    // Order single rows west to east, larger stacks from north to south.
+    const axis = rows === 1 ? 'x' : 'y';
+    hits.sort((a, b) => a.point[axis] - b.point[axis]);
+    hits.forEach(({ marker, icon, point }, index) => {
+        marker.closeTooltip();
+        icon.hidden = true;
+        const row = Math.floor(index / columns);
+        const items = Math.min(columns, count - row * columns);
+        const x = cx + (index % columns - (items - 1) / 2) * width;
+        const y = cy + (row + 0.5) * height;
+        const dx = x - point.x, dy = y - point.y;
+        const line = document.createElement('i');
+        line.style.cssText = `left:${point.x}px;top:${point.y}px;width:${Math.hypot(dx, dy)}px;transform:rotate(${Math.atan2(dy, dx)}rad)`;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.style.cssText = `left:${x}px;top:${y}px;width:${width - 4}px`;
+        const image = new Image();
+        image.src = icon.src;
+        image.alt = '';
+        button.append(image, createSidebarTextElement('span', '', marker.poiData.name));
+        button.title = icon.title;
+        button.onclick = () => {
+            dismiss();
+            marker.openPopup();
+            marker.getPopup().getElement()?.querySelector('.popup-detail-expand')?.focus({ preventScroll: true });
+        };
+        fan.append(line, button);
+        marker.on('remove', dismiss);
+    });
+
+    const events = 'movestart resize popupopen';
+    function dismiss() {
+        fan.remove();
+        for (const { marker, icon } of hits) {
+            icon.hidden = false;
+            marker.off('remove', dismiss);
+        }
+        map.off(events, dismiss);
+        document.removeEventListener('click', outside, true);
+        document.removeEventListener('focusin', outside, true);
+    }
+    function outside(e) {
+        if (fan.contains(e.target)) return;
+        dismiss();
+        if (e.type === 'click' && mapElement.contains(e.target) && !e.target.closest('.leaflet-control')) e.stopPropagation();
+    }
+    fan.onkeydown = e => {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            dismiss();
+            event.target.focus({ preventScroll: true });
+        }
+    };
+    mapContainerElement.appendChild(fan);
+    map.on(events, dismiss);
+    document.addEventListener('click', outside, true);
+    document.addEventListener('focusin', outside, true);
+    fan.querySelector('button').focus({ preventScroll: true });
+}
+
+map.on('popupopen', () => {
+    refreshLucideIcons();
+    requestAnimationFrame(keepPopupReachable);
+});
+map.on('resize zoomend', () => requestAnimationFrame(keepPopupReachable));
 let interactionCooldownId = null;
 const beginMapInteraction = () => {
     rootElement.classList.add('map-interacting');
@@ -309,6 +422,7 @@ map.on('moveend zoomend', endMapInteraction);
 
 if (map && map.getContainer && typeof map.getContainer().addEventListener === 'function') {
     map.getContainer().addEventListener('wheel', handleSmoothWheelZoom, { passive: false });
+    map.getContainer().addEventListener('click', spreadPins, true);
     // Leaflet stops popup click bubbling, so handle actions during capture.
     map.getContainer().addEventListener('click', handleMapPopupAction, true);
 }
@@ -332,10 +446,8 @@ let isMeasuringMultiPoint = false; // Tracks if multi-point mode is active
 let multiPointPath = []; // Array of L.LatLng objects for the current path
 let multiPointPolyline = null; // The L.Polyline layer for the drawn path
 let multiPointVertexMarkers = []; // Array of L.CircleMarker for vertices
-let multiPointTotalTooltip = null; // L.Tooltip for the total path length
 let cachedMultiPointPixelDistance = 0; // Cached total distance of fixed segments
 let temporaryMouseMoveLine = null; // L.Polyline for the line from last point to cursor
-let temporaryMouseMoveTooltip = null; // L.Tooltip for the temporary line's length
 let measurementDoubleClickZoomWasEnabled = false;
 let lastMeasurementMousePoint = null;
 let measurementMouseDoubleClick = false;
@@ -619,6 +731,7 @@ function attachPoiTooltipBehavior(marker) {
 
     marker.on('popupopen', () => {
         marker.poiPopupActive = true;
+        marker.setZIndexOffset?.(1000);
         if (typeof marker.closeTooltip === 'function') {
             marker.closeTooltip();
         }
@@ -626,6 +739,7 @@ function attachPoiTooltipBehavior(marker) {
 
     marker.on('popupclose', () => {
         marker.poiPopupActive = false;
+        marker.setZIndexOffset?.(0);
     });
 
     marker.on('tooltipopen', () => {
@@ -653,12 +767,27 @@ function clearTransientMapSearchParams(search = window.location.search) {
     return nextSearch ? `?${nextSearch}` : '';
 }
 
+// History entries own their viewport. Do not put ordinary panning in shared URLs.
+function rememberMapEntry() {
+    if (!currentBounds || !currentImageLayer || !currentlyLoadedMapId || mapRasterLoad ||
+        history.state?.mapId !== currentlyLoadedMapId) return;
+    const { lat, lng } = map.getCenter();
+    const overview = sharedViewZoom === null && isMapAtOverview(L.latLngBounds(currentBounds).getCenter(), map.getSize());
+    history.replaceState({ ...history.state, viewport: overview ? null : [lat, lng, map.getZoom()] }, '');
+}
+
+function restoreMapEntry([lat, lng, zoom]) {
+    syncMapZoomFloor({ explicitZoom: zoom });
+    map.setView([lat, lng], zoom, { animate: false });
+}
+
 function navigateToMap(mapId, { preResolvedMap = null, preserveSearch = false } = {}) {
     const nextSearch = preserveSearch ? window.location.search : clearTransientMapSearchParams(window.location.search);
     const nextHash = generateHash(mapId, currentSidebarState);
     const nextUrl = buildAppUrlWithHash(nextHash, nextSearch);
 
     if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl) {
+        rememberMapEntry();
         history.pushState(
             {
                 mapId,
@@ -811,7 +940,7 @@ function buildPopupHeader(data, type, safePronunciation) {
         const escapedLinkedMapId = escapeHtml(linkedMap.id);
         const linkedMapName = escapeHtml(linkedMap.name);
         const mapJumpIcon = `<i class="ui-icon" data-lucide="map" aria-hidden="true"></i>`;
-        headerHtml += `<div class="popup-map-jump"><a href="#" data-popup-action="open-linked-map" data-linked-map-id="${escapedLinkedMapId}" title="Open map: ${linkedMapName}">${mapJumpIcon}<span>Open ${linkedMapName} map</span></a></div>`;
+        headerHtml += `<div class="popup-map-jump"><a href="#" data-popup-action="open-linked-map" data-linked-map-id="${escapedLinkedMapId}" title="Open map: ${linkedMapName}">${mapJumpIcon}<span>Open <span class="jump-name">${linkedMapName} </span>map</span></a></div>`;
     }
     return headerHtml;
 }
@@ -1152,12 +1281,27 @@ function getVisibleEncounterTables(mapObj) {
 
 // --- DOM Elements ---
 const container = document.querySelector('.container');
+const mapNotice = document.getElementById('map-notice');
+function showMapNotice(text) {
+    if (isEmbeddedView) return;
+    mapNotice.querySelector('span').textContent = text;
+    mapNotice.hidden = false;
+}
+document.getElementById('notice-dismiss').addEventListener('click', () => { mapNotice.hidden = true; });
+document.getElementById('notice-search').addEventListener('click', () => {
+    mapNotice.hidden = true;
+    skipMapToSearchLink.click();
+});
+document.getElementById('notice-gallery').addEventListener('click', () => {
+    mapNotice.hidden = true;
+    sidebarBackToChooserBtn.click();
+});
+
 const sidebar = document.getElementById('sidebar');
 const mapListElement = document.getElementById('map-list');
 const sidebarMapPanel = document.getElementById('sidebar-map-panel');
 const sidebarPoiPanel = document.getElementById('sidebar-poi-panel');
 const featureDetailSheet = document.getElementById('feature-detail-sheet');
-const featureDetailBackdrop = document.getElementById('feature-detail-backdrop');
 const featureDetailLayoutBtn = document.getElementById('feature-detail-layout-btn');
 const featureDetailCloseBtn = document.getElementById('feature-detail-close-btn');
 const atlasResizeHandle = document.getElementById('atlas-resize-handle');
@@ -1197,6 +1341,11 @@ const skipMapToSearchLink = document.getElementById('skip-map-to-search');
 const searchScopeAtlasBtn = document.getElementById('search-scope-atlas-btn');
 const searchResultsContainer = document.getElementById('search-results-container');
 const poiFilterContainer = document.getElementById('poi-filter-container');
+
+document.getElementById('skip-to-map').addEventListener('click', (event) => {
+    event.preventDefault();
+    mapElement.focus({ preventScroll: true });
+});
 
 function canSkipMapToSearch() {
     if (isEmbeddedView || (mapChooserElement && !mapChooserElement.hidden) ||
@@ -1274,6 +1423,11 @@ const filterToggleAllCheckbox = document.getElementById('filter-toggle-all');
 const toggleFiltersBtn = document.getElementById('toggle-filters-btn');
 const measureToolBtn = document.getElementById('measure-tool-btn');
 const measurementControls = document.getElementById('measurement-controls');
+const measurementHint = document.getElementById('measurement-hint');
+const measureSegment = document.getElementById('measure-segment');
+const measureTotal = document.getElementById('measure-total');
+const measurePace = document.getElementById('measure-pace');
+const measurementCancel = document.getElementById('measurement-cancel');
 const measurementUndoBtn = document.getElementById('measurement-undo');
 const measurementFinishBtn = document.getElementById('measurement-finish');
 const directionsBtn = document.getElementById('directions-btn');
@@ -1281,7 +1435,9 @@ const loadingIndicator = document.getElementById('loading-indicator');
 const loadingRetryBtn = document.getElementById('loading-retry-btn');
 const searchRefineFiltersBtn = document.getElementById('search-refine-filters-btn');
 const searchRefineClearBtn = document.getElementById('search-refine-clear-btn');
-const activeFiltersContainer = document.getElementById('active-filters-container');
+const placesLayer = document.getElementById('layer-places');
+const regionsLayer = document.getElementById('layer-regions');
+let selectedPlaceType = '';
 const sidebarBackdrop = document.getElementById('sidebar-backdrop');
 const mobileSearchPanel = document.getElementById('mobile-search-card');
 const mobileSearchPanelCloseBtn = document.getElementById('mobile-search-card-close-btn');
@@ -1362,7 +1518,6 @@ coordsDisplayEnabled = safeGetStorage(UX_STORAGE_KEYS.coordsVisible) === 'true';
 let selectedSidebarFeature = null;
 let selectedSidebarFeatureType = '';
 let featureDetailSheetOpen = false;
-let featureDetailSheetExpanded = false;
 let featureDetailSheetDocked = false;
 let atlasSidebarWidth = ATLAS_WIDTH_DEFAULT;
 let featureDetailDockedWidth = DETAIL_DOCKED_WIDTH_DEFAULT;
@@ -1779,8 +1934,17 @@ function syncSidebarInteractionState() {
     const hiddenByLayout = isMobileLayoutActive
         ? !isMobileSurfaceMode(MOBILE_SURFACE_MODE_ATLAS)
         : !!(container && container.classList.contains('sidebar-collapsed'));
-    const hiddenByModal = featureDetailSheetOpen && featureDetailSheetExpanded;
+    const hiddenByModal = featureDetailSheetOpen && isMobileLayoutActive;
     const hidden = hiddenByLayout || hiddenByModal;
+    const atlasOpen = isMobileLayoutActive && !hidden;
+    sidebar.setAttribute('role', atlasOpen ? 'dialog' : 'navigation');
+    if (atlasOpen) sidebar.setAttribute('aria-modal', 'true');
+    else sidebar.removeAttribute('aria-modal');
+    if (mapContainerElement) mapContainerElement.inert = hiddenByModal || atlasOpen;
+    // The dismiss target must stay outside the inert map while Atlas is modal.
+    const backdropParent = atlasOpen ? container : mapContainerElement;
+    if (sidebarBackdrop && sidebarBackdrop.parentElement !== backdropParent) backdropParent.appendChild(sidebarBackdrop);
+    for (const link of container.querySelectorAll('.skip-link')) link.inert = hiddenByModal || atlasOpen;
     sidebar.inert = hidden;
     sidebar.setAttribute('aria-hidden', hidden ? 'true' : 'false');
 }
@@ -1817,6 +1981,7 @@ function focusMobileSheet(mode, focusSearch) {
         poiSearchInput.focus({ preventScroll: true });
     } else if (mode === MOBILE_SURFACE_MODE_ATLAS && mobileAtlasCloseBtn) {
         mobileAtlasCloseBtn.focus({ preventScroll: true });
+        revealCurrentMap();
     } else if (mode === MOBILE_SURFACE_MODE_TOOLS && mobileToolsCardCloseBtn) {
         mobileToolsCardCloseBtn.focus({ preventScroll: true });
     }
@@ -1839,9 +2004,6 @@ function closeMobileSheet({ restoreFocus = false } = {}) {
     const focusTarget = restoreFocus
         ? lastMobileSurfaceTriggerButton || mobileSheetLauncherBtn || mobileSearchLauncherBtn || mobileToolsLauncherBtn
         : null;
-    if (focusTarget && typeof focusTarget.focus === 'function') {
-        focusTarget.focus({ preventScroll: true });
-    }
     mobileSurfaceMode = null;
     setMobileToolsPanelMode(null);
     if (closingMode === MOBILE_SURFACE_MODE_ATLAS && container && !container.classList.contains('sidebar-collapsed')) {
@@ -1850,6 +2012,7 @@ function closeMobileSheet({ restoreFocus = false } = {}) {
         syncMobileSearchPanelState();
         syncSidebarBackdropState();
     }
+    focusTarget?.focus({ preventScroll: true });
 }
 
 function openMobileSearchPanel({ focusSearch = false, triggerButton = null } = {}) {
@@ -1958,7 +2121,21 @@ function enableMiniMapNavigation(control) {
     ['dragging', 'touchZoom', 'scrollWheelZoom', 'doubleClickZoom', 'boxZoom', 'keyboard']
         .forEach(name => overview[name]?.disable());
     container.classList.add('minimap-navigable');
-    container.tabIndex = 0;
+    const toggle = container.querySelector('.leaflet-control-minimap-toggle-display');
+    function syncOverview() {
+        // Once the visitor chooses a state, leave that choice alone for this map.
+        if (!control._userToggledDisplay && currentBounds) {
+            control._setDisplay(isMapAtOverview(L.latLngBounds(currentBounds).getCenter(), mainMap.getSize()));
+        }
+        const expanded = !control._minimized;
+        if (toggle.getAttribute('aria-expanded') === String(expanded)) return;
+        container.tabIndex = expanded ? 0 : -1;
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.textContent = expanded ? '' : 'Overview';
+    }
+    toggle.addEventListener('click', syncOverview);
+    mainMap.on('moveend', syncOverview);
+    syncOverview();
     container.setAttribute('aria-label', 'Map overview. Drag the viewing box or click to navigate. Use arrow keys to pan.');
     let drag = null;
     const navigate = event => {
@@ -2005,6 +2182,8 @@ function enableMiniMapNavigation(control) {
         pointercancel: finish, lostpointercapture: finish, keydown: key };
     Object.entries(listeners).forEach(([name, handler]) => container.addEventListener(name, handler));
     control._disposeNavigation = () => {
+        mainMap.off('moveend', syncOverview);
+        toggle.removeEventListener('click', syncOverview);
         if (drag) finish({ pointerId: drag.id });
         Object.entries(listeners).forEach(([name, handler]) => container.removeEventListener(name, handler));
     };
@@ -2105,8 +2284,8 @@ function updateMobileLayoutState() {
             toggleBtn.innerHTML = collapsed
                 ? `<i class="ui-icon" data-lucide="chevron-right" aria-hidden="true"></i>`
                 : `<i class="ui-icon" data-lucide="chevron-left" aria-hidden="true"></i>`;
-            toggleBtn.title = collapsed ? 'Expand Sidebar' : 'Collapse Sidebar';
-            toggleBtn.setAttribute('aria-label', collapsed ? 'Expand Sidebar' : 'Collapse Sidebar');
+            toggleBtn.title = collapsed ? 'Expand Maps sidebar (S)' : 'Collapse Maps sidebar (S)';
+            toggleBtn.setAttribute('aria-label', collapsed ? 'Expand Maps sidebar' : 'Collapse Maps sidebar');
             toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
             refreshLucideIcons();
         }
@@ -2117,8 +2296,12 @@ function updateMobileLayoutState() {
     syncMobileSearchResultsCardState();
     syncMobileSearchPanelState();
     syncMobileFilterState();
+    if (filtersPanelVisible) positionFilterPanel();
     syncMiniMapControl();
-    if (featureDetailSheetOpen) syncFeatureDetailSheetState();
+    if (featureDetailSheetOpen) {
+        if (layoutChanged && !active) map.closePopup();
+        syncFeatureDetailSheetState();
+    }
     clampFloatingPanels();
     if (layoutChanged && currentMapData) updateCurrentControlVisibility(currentMapData);
 }
@@ -2189,6 +2372,9 @@ function renderMapBlurbContent(mapInfo = getMapRuntimeData(currentlyLoadedMapId)
     if (!mapBlurbElement) return;
     const safeName = escapeHtml(mapInfo?.name || 'Atlas');
     const defaultCopy = '<p>Open the guide for controls, shortcuts, and atlas help.</p>';
+    const notices = getConfigValue('copy.wipNotice', []);
+    const accuracy = getFeatureFlag('wipNotice', true) && Array.isArray(notices)
+        ? escapeHtml(notices.join(' ')) : '';
 
     // Sanitize HTML content containing map blurbs before inserting it into the DOM
     // to prevent Stored XSS via malicious injected tags or event handlers.
@@ -2197,25 +2383,14 @@ function renderMapBlurbContent(mapInfo = getMapRuntimeData(currentlyLoadedMapId)
         ? DOMPurify.sanitize(mapInfo?.blurb || defaultCopy)
         : escapeHtml(mapInfo?.blurb || defaultCopy);
 
-    if (isMobileLayoutActive) {
-        mapBlurbElement.innerHTML = `
-            <div class="mobile-map-blurb-card">
-                <div class="mobile-map-blurb-header">
-                    <span class="mobile-map-blurb-eyebrow">Map Info</span>
-                    <strong class="mobile-map-blurb-title">${safeName}</strong>
-                </div>
-                <div class="mobile-map-blurb-copy">${blurbBody}</div>
-                <button type="button" class="map-blurb-help-action">Open Guide</button>
-            </div>
-        `;
-        return;
-    }
-
-    const desktopBlurb = typeof DOMPurify !== 'undefined'
-        ? DOMPurify.sanitize(mapInfo?.blurb || '')
-        : escapeHtml(mapInfo?.blurb || '');
-
-    mapBlurbElement.innerHTML = desktopBlurb;
+    mapBlurbElement.innerHTML = `
+        <div class="mobile-map-blurb-card">
+            <strong class="mobile-map-blurb-title">${safeName}</strong>
+            <div class="mobile-map-blurb-copy">${blurbBody}</div>
+            <p>Choose a pin for a place or a shaded area for a region. Zoom in to separate nearby pins.</p>
+            ${accuracy ? `<p><small>${accuracy}</small></p>` : ''}
+            <button type="button" class="map-blurb-help-action">Open Guide</button>
+        </div>`;
 }
 
 function syncMobileMapMeta(mapInfo, visibilityState) {
@@ -2256,7 +2431,7 @@ function syncMobileSheetActionState(visibilityState) {
     if (mobileDirectionsBtn) mobileDirectionsBtn.hidden = !visibilityState.showMobileDirectionsAction;
     syncMobileUtilityButton(mobileMarkersBtn, {
         visible: visibilityState.showMobileMarkersAction,
-        pressed: markersVisible,
+        pressed: markersVisible || regionsVisible,
         disabled: visibilityState.mobileMarkersDisabled
     });
     syncMobileUtilityButton(mobileFiltersBtn, {
@@ -2321,10 +2496,10 @@ function syncMobileFilterState() {
     syncFilterPanelInteractionState(filtersPanelVisible);
     container.classList.toggle('mobile-filters-open', isMobileLayoutActive && mobileFilterExpanded);
     if (searchRefineFiltersBtn) {
-        searchRefineFiltersBtn.classList.toggle('active', mobileFilterExpanded);
-        searchRefineFiltersBtn.setAttribute('aria-pressed', mobileFilterExpanded ? 'true' : 'false');
-        searchRefineFiltersBtn.setAttribute('aria-expanded', mobileFilterExpanded ? 'true' : 'false');
-        searchRefineFiltersBtn.textContent = mobileFilterExpanded ? 'Hide Filters' : 'Filters';
+        searchRefineFiltersBtn.classList.toggle('active', filtersPanelVisible);
+        searchRefineFiltersBtn.setAttribute('aria-pressed', String(filtersPanelVisible));
+        searchRefineFiltersBtn.textContent = mobileFilterExpanded ? 'Hide Filters' : (searchRefineFiltersBtn.dataset.label || 'Filters');
+        searchRefineFiltersBtn.setAttribute('aria-expanded', String(filtersPanelVisible));
     }
 }
 
@@ -2579,17 +2754,18 @@ function getPoiMarkerAccessibleName(point) {
 function focusSidebarSelectedFeature() {
     const layer = findSidebarFeatureLayer(selectedSidebarFeature, selectedSidebarFeatureType);
     if (!layer || !map) return;
+    if (isMobileLayoutActive) {
+        closeFeatureDetailSheet({ restoreFocus: false });
+        mapElement.focus({ preventScroll: true });
+    }
 
     if (typeof layer.getLatLng === 'function') {
-        map.flyTo(layer.getLatLng(), Math.max(map.getZoom(), 1), getZoomAnimationOptions());
+        if (isMobileLayoutActive) map.setView(layer.getLatLng(), Math.max(map.getZoom(), 1), { animate: false });
+        else map.flyTo(layer.getLatLng(), Math.max(map.getZoom(), 1), getZoomAnimationOptions());
     } else if (typeof layer.getBounds === 'function') {
         map.fitBounds(layer.getBounds(), { maxZoom: Math.max(map.getZoom(), 1), ...getZoomAnimationOptions() });
     }
-    if (typeof layer.openPopup === 'function' && layer.getPopup && layer.getPopup()) {
-        layer.openPopup();
-    } else if (typeof layer.openPopup === 'function') {
-        layer.openPopup();
-    }
+    layer.openPopup?.();
 }
 
 function renderSidebarEmptyFeature(parent) {
@@ -2613,6 +2789,7 @@ function renderSidebarFeaturePanel() {
 
     const header = document.createElement('header');
     header.className = 'sidebar-detail-header';
+    sidebarPoiPanel.scrollTop = 0;
     const title = createSidebarTextElement('h2', 'sidebar-detail-title', detailModel.title);
     title.id = 'feature-detail-title';
     header.appendChild(title);
@@ -2623,6 +2800,10 @@ function renderSidebarFeaturePanel() {
         sidebarPoiPanel.appendChild(createSidebarTextElement('p', 'sidebar-detail-summary', detailModel.summary));
     }
 
+    if (!detailModel.summary && !detailModel.description && !detailModel.sections.length) {
+        sidebarPoiPanel.appendChild(createSidebarTextElement('p', 'sidebar-detail-summary',
+            `${detailModel.typeLabel} on ${currentMapData.name}`));
+    }
     appendSidebarTextSection(sidebarPoiPanel, 'Overview', detailModel.description);
     detailModel.sections.forEach((section) => {
         appendSidebarTextSection(sidebarPoiPanel, section.heading, section.body);
@@ -2659,6 +2840,7 @@ function renderSidebarFeaturePanel() {
             technicalToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
             technicalToggle.setAttribute('aria-label', expanded ? 'Hide technical details' : 'Show technical details');
             technicalPanel.hidden = !expanded;
+            if (expanded) technicalPanel.scrollIntoView({ block: 'nearest' });
         });
         actions.appendChild(technicalToggle);
     }
@@ -2672,11 +2854,20 @@ function renderSidebarFeaturePanel() {
     focusButton.addEventListener('click', focusSidebarSelectedFeature);
     actions.appendChild(focusButton);
 
+    const share = document.createElement('button');
+    share.type = 'button';
+    share.textContent = 'Share place';
+    share.addEventListener('click', () => window.copyFeatureLink(
+        share, selectedSidebarFeatureType, selectedSidebarFeature.name, selectedSidebarFeature.id
+    ));
+    actions.appendChild(share);
+
     const linkedMap = detailModel.linkedMap;
     if (linkedMap) {
         const linkedButton = document.createElement('button');
         linkedButton.type = 'button';
-        linkedButton.innerHTML = '<i class="ui-icon" data-lucide="map" aria-hidden="true"></i><span>Open Map</span>';
+        linkedButton.innerHTML = '<i class="ui-icon" data-lucide="map" aria-hidden="true"></i><span></span>';
+        linkedButton.querySelector('span').textContent = `Open ${linkedMap.name} map`;
         linkedButton.addEventListener('click', () => {
             navigateToMap(linkedMap.id);
         });
@@ -2759,7 +2950,7 @@ function scheduleWorkspaceMapResize() {
 }
 
 function getWorkspaceWidthLimits() {
-    const containerWidth = container ? container.clientWidth : window.innerWidth;
+    const containerWidth = container?.clientWidth || window.innerWidth;
     const atlasAllowance = featureDetailSheetOpen && featureDetailSheetDocked
         ? featureDetailDockedWidth
         : 0;
@@ -3028,65 +3219,41 @@ function initializeResizableWorkspace() {
     }
 }
 
-function updateFeatureDetailSheetDOM(open, floating, docked, mobileExpanded, modal) {
+function updateFeatureDetailSheetDOM(open, floating, docked, modal) {
     if (!featureDetailSheet) return;
     featureDetailSheet.hidden = !open;
     featureDetailSheet.classList.toggle('visible', open);
     featureDetailSheet.classList.toggle('floating', floating);
     featureDetailSheet.classList.toggle('docked', docked);
-    featureDetailSheet.classList.toggle('expanded', mobileExpanded);
     featureDetailSheet.setAttribute('aria-hidden', open ? 'false' : 'true');
     featureDetailSheet.setAttribute('aria-modal', modal ? 'true' : 'false');
 }
 
-function updateFeatureDetailBackdropDOM(mobileExpanded) {
-    if (!featureDetailBackdrop) return;
-    featureDetailBackdrop.hidden = !mobileExpanded;
-    featureDetailBackdrop.classList.toggle('visible', mobileExpanded);
-    featureDetailBackdrop.setAttribute('aria-hidden', mobileExpanded ? 'false' : 'true');
-}
-
 function updateFeatureDetailLayoutBtnDOM() {
     if (!featureDetailLayoutBtn) return;
-    const pressed = isMobileLayoutActive ? featureDetailSheetExpanded : featureDetailSheetDocked;
-    const label = isMobileLayoutActive
-        ? (featureDetailSheetExpanded ? 'Restore details' : 'Expand details')
-        : (featureDetailSheetDocked ? 'Open as main panel' : 'Dock details to right');
-    const iconMarkup = isMobileLayoutActive
-        ? (featureDetailSheetExpanded
-            ? '<i class="ui-icon" data-lucide="minimize-2" aria-hidden="true"></i>'
-            : '<i class="ui-icon" data-lucide="maximize-2" aria-hidden="true"></i>')
-        : (featureDetailSheetDocked
-            ? '<i class="ui-icon" data-lucide="panel-right-open" aria-hidden="true"></i>'
-            : '<i class="ui-icon" data-lucide="panel-right" aria-hidden="true"></i>');
+    featureDetailCloseBtn.title = isMobileLayoutActive ? 'Back to map' : 'Close details';
+    featureDetailCloseBtn.setAttribute('aria-label', featureDetailCloseBtn.title);
+    featureDetailLayoutBtn.hidden = isMobileLayoutActive;
+    if (isMobileLayoutActive) return;
+    const pressed = featureDetailSheetDocked;
+    const label = pressed ? 'Open as main panel' : 'Dock details to right';
+    const iconMarkup = pressed
+        ? '<i class="ui-icon" data-lucide="panel-right-open" aria-hidden="true"></i>'
+        : '<i class="ui-icon" data-lucide="panel-right" aria-hidden="true"></i>';
     featureDetailLayoutBtn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
     featureDetailLayoutBtn.setAttribute('aria-label', label);
     featureDetailLayoutBtn.setAttribute('title', label);
     featureDetailLayoutBtn.innerHTML = iconMarkup;
 }
 
-function updateContainerDOMClasses(element, open, floating, docked, expanded) {
-    if (!element) return;
-    element.classList.toggle('feature-detail-open', open);
-    element.classList.toggle('feature-detail-floating', floating);
-    element.classList.toggle('feature-detail-docked', docked);
-    element.classList.toggle('feature-detail-expanded', expanded);
-}
-
 function syncFeatureDetailSheetState() {
     const open = featureDetailSheetOpen && !!selectedSidebarFeature;
-    if (!open) featureDetailSheetExpanded = false;
-    if (!isMobileLayoutActive) featureDetailSheetExpanded = false;
-    const mobileExpanded = open && isMobileLayoutActive && featureDetailSheetExpanded;
+    const modal = open && isMobileLayoutActive;
     const floating = open && !isMobileLayoutActive && !featureDetailSheetDocked;
     const docked = open && !isMobileLayoutActive && featureDetailSheetDocked;
-    const modal = mobileExpanded;
-
-    updateFeatureDetailSheetDOM(open, floating, docked, mobileExpanded, modal);
-    updateFeatureDetailBackdropDOM(mobileExpanded);
+    updateFeatureDetailSheetDOM(open, floating, docked, modal);
     updateFeatureDetailLayoutBtnDOM();
-    updateContainerDOMClasses(container, open, floating, docked, mobileExpanded);
-    updateContainerDOMClasses(bodyElement, open, floating, docked, modal);
+    container.classList.toggle('feature-detail-open', open);
 
     if (!isMobileLayoutActive) {
         applyFeatureDetailDockedWidth(featureDetailDockedWidth);
@@ -3098,7 +3265,6 @@ function syncFeatureDetailSheetState() {
         requestAnimationFrame(syncFeatureDetailSearchVisibility);
     }
     syncSidebarInteractionState();
-    if (mapContainerElement) mapContainerElement.inert = modal;
     refreshLucideIcons();
 }
 
@@ -3110,16 +3276,19 @@ function openSelectedFeatureDetails() {
     lastFeatureDetailTrigger = searchPopupOwnedFocus ? poiSearchInput
         : activeElement instanceof HTMLElement ? activeElement : null;
     featureDetailSheetOpen = true;
-    featureDetailSheetExpanded = false;
     if (isMobileLayoutActive && hasOpenMobileSurface()) {
         closeMobileSheet({ restoreFocus: false });
     }
     if (mapBlurbElement && mapBlurbElement.classList.contains('visible')) {
         setMapBlurbVisible(false);
     }
-    if (map && typeof map.closePopup === 'function') {
+    // Keep the popup and viewport in place under the mobile reader.
+    if (isMobileLayoutActive) {
+        lastFeatureDetailTrigger = mapElement.querySelector('.leaflet-popup .popup-detail-expand') || lastFeatureDetailTrigger;
+    } else {
         map.closePopup();
     }
+    sidebarPoiPanel.scrollTop = 0;
     syncFeatureDetailSheetState();
     refreshMapAfterFeatureDetailLayoutChange();
     requestAnimationFrame(() => featureDetailSheet.focus({ preventScroll: true }));
@@ -3133,7 +3302,6 @@ function openSelectedFeatureDetails() {
 function closeFeatureDetailSheet({ restoreFocus = true } = {}) {
     if (!featureDetailSheetOpen) return;
     featureDetailSheetOpen = false;
-    featureDetailSheetExpanded = false;
     syncFeatureDetailSheetState();
     refreshMapAfterFeatureDetailLayoutChange();
     if (restoreFocus) {
@@ -3148,26 +3316,22 @@ function closeFeatureDetailSheet({ restoreFocus = true } = {}) {
 }
 
 function toggleFeatureDetailLayout() {
-    if (!featureDetailSheetOpen || !selectedSidebarFeature) return;
-    if (isMobileLayoutActive) {
-        featureDetailSheetExpanded = !featureDetailSheetExpanded;
-    } else {
-        featureDetailSheetDocked = !featureDetailSheetDocked;
-        safeSetStorage(
-            UX_STORAGE_KEYS.featureDetailMode,
-            featureDetailSheetDocked ? FEATURE_DETAIL_MODE_DOCKED : FEATURE_DETAIL_MODE_FLOATING
-        );
-    }
+    if (isMobileLayoutActive || !featureDetailSheetOpen || !selectedSidebarFeature) return;
+    featureDetailSheetDocked = !featureDetailSheetDocked;
+    safeSetStorage(
+        UX_STORAGE_KEYS.featureDetailMode,
+        featureDetailSheetDocked ? FEATURE_DETAIL_MODE_DOCKED : FEATURE_DETAIL_MODE_FLOATING
+    );
     syncFeatureDetailSheetState();
     refreshMapAfterFeatureDetailLayoutChange();
     if (featureDetailSheet) featureDetailSheet.focus({ preventScroll: true });
 }
 
 function trapFeatureDetailFocus(event) {
-    if (!isMobileLayoutActive || !featureDetailSheetExpanded || event.key !== 'Tab' || !featureDetailSheet) return;
+    if (!isMobileLayoutActive || !featureDetailSheetOpen || event.key !== 'Tab' || !featureDetailSheet) return;
     const focusable = Array.from(featureDetailSheet.querySelectorAll(
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    )).filter((element) => !element.hidden && element.getAttribute('aria-hidden') !== 'true');
+    )).filter(element => !element.hidden && element.getAttribute('aria-hidden') !== 'true' && window.getComputedStyle(element).display !== 'none');
     if (focusable.length === 0) {
         event.preventDefault();
         featureDetailSheet.focus({ preventScroll: true });
@@ -3210,9 +3374,6 @@ function initializeFeatureDetailSheet() {
     }
     if (featureDetailLayoutBtn) {
         featureDetailLayoutBtn.addEventListener('click', toggleFeatureDetailLayout);
-    }
-    if (featureDetailBackdrop) {
-        featureDetailBackdrop.addEventListener('click', () => closeFeatureDetailSheet());
     }
     if (featureDetailSheet) {
         featureDetailSheet.addEventListener('keydown', trapFeatureDetailFocus);
@@ -3876,6 +4037,9 @@ function shouldShowMapChooserForMapId(mapId) {
 
 function setMapChooserVisible(visible) {
     if (!mapChooserElement) return;
+    container.inert = visible;
+    if (visible) document.title = 'Map Gallery · Hiraeth';
+    else if (currentMapData) document.title = `${currentMapData.name} · Hiraeth`;
     mapChooserElement.hidden = !visible;
     mapChooserElement.setAttribute('aria-hidden', visible ? 'false' : 'true');
     mapChooserElement.classList.toggle('visible', visible);
@@ -3883,7 +4047,14 @@ function setMapChooserVisible(visible) {
         bodyElement.classList.toggle('map-chooser-open', visible);
     }
     if (visible && mapChooserCloseBtn && typeof mapChooserCloseBtn.focus === 'function') {
-        requestAnimationFrame(() => mapChooserCloseBtn.focus({ preventScroll: true }));
+        requestAnimationFrame(() => {
+            if (mapChooserElement.hidden) return;
+            const state = history.state;
+            const card = state?.galleryCard && mapChooserGrid.querySelector(`[data-map-id="${CSS.escape(state.galleryCard)}"]`);
+            mapChooserElement.scrollTop = state?.galleryScroll || 0;
+            (card || mapChooserCloseBtn).focus({ preventScroll: true });
+            if (card) card.scrollIntoView({ block: 'nearest' });
+        });
     }
 }
 
@@ -4018,35 +4189,14 @@ function handleMapChooserImageError(event) {
     }
 }
 
-function getMapChooserActiveMapId(entries) {
-    const candidateIds = [
-        currentlyLoadedMapId,
-        safeGetStorage(UX_STORAGE_KEYS.lastMapId),
-        entries[0]?.id
-    ];
-
-    for (let i = 0; i < candidateIds.length; i++) {
-        const candidateId = candidateIds[i];
-        // ⚡ Bolt: Replace O(N) Set allocation + O(N) map with a short-circuiting array traversal for ~5x speedup
-        if (candidateId) {
-            for (let j = 0; j < entries.length; j++) {
-                if (entries[j].id === candidateId) {
-                    return candidateId;
-                }
-            }
-        }
-    }
-    return '';
-}
-
 function getMapChooserRegionCount(mapInfo) {
     const count = Number(mapInfo?.regionCount);
     return Number.isInteger(count) && count >= 0 ? count : 0;
 }
 
 function createMapChooserCard(mapInfo, index, activeMapId) {
-    const card = document.createElement('button');
-    card.type = 'button';
+    const card = document.createElement('a');
+    card.href = buildAppUrlWithHash(generateHash(mapInfo.id, currentSidebarState), clearTransientMapSearchParams());
     card.className = 'map-chooser-card';
     card.dataset.mapId = mapInfo.id;
     card.style.setProperty('--reveal-index', String(index));
@@ -4096,15 +4246,31 @@ function createMapChooserCard(mapInfo, index, activeMapId) {
     const regions = document.createElement('span');
     regions.id = regionsId;
     regions.className = 'map-chooser-meta map-chooser-regions';
-    regions.textContent = `Regions: ${getMapChooserRegionCount(mapInfo)}`;
+    const coverage = [];
+    const regionCount = getMapChooserRegionCount(mapInfo);
+    if (mapInfo.placeCount) coverage.push(`${mapInfo.placeCount} places`);
+    if (regionCount) coverage.push(`${regionCount} regions`);
+    if (mapInfo.id.startsWith('DEV-')) coverage.unshift('Prototype');
+    else if (/unfinished|work.in.progress/i.test(mapInfo.selectorDescription)) coverage.unshift('In progress');
+    regions.textContent = coverage.join(' · ') || 'Historical map';
 
     const description = document.createElement('span');
     description.id = descId;
     description.className = 'map-chooser-meta map-chooser-description';
     description.textContent = getMapChooserDescriptionText(mapInfo);
 
+    const parents = [];
+    for (let item = mapInfo; item; item = galleryParents.get(item)) {
+        if (item !== mapInfo) parents.unshift(item.name);
+    }
+    const context = document.createElement('span');
+    context.className = 'map-chooser-meta gallery-context';
+    const badge = isActive ? (currentlyLoadedMapId ? 'Current map' : 'Last viewed') : '';
+    context.textContent = [badge, parents.join(' › ') || 'World map'].filter(Boolean).join(' · ');
+    context.id = `${baseId}-context`;
+    copy.appendChild(context);
     copy.appendChild(title);
-    const describedByIds = [];
+    const describedByIds = [context.id];
     if (description.textContent) {
         copy.appendChild(description);
         describedByIds.push(descId);
@@ -4119,7 +4285,13 @@ function createMapChooserCard(mapInfo, index, activeMapId) {
 
     card.appendChild(media);
     card.appendChild(copy);
-    card.addEventListener('click', () => {
+    card.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        history.replaceState({
+            ...history.state, galleryCard: mapInfo.id, galleryScroll: mapChooserElement.scrollTop,
+            archiveOpen: !!mapChooserGrid.querySelector('details[open]'), galleryQuery: galleryFind.value
+        }, '');
         openMapFromChooser(mapInfo);
     });
 
@@ -4158,11 +4330,50 @@ function getArchiveMapChooserEntries(items, ancestors = []) {
     return entries;
 }
 
+const galleryParents = new WeakMap();
+const galleryFind = document.getElementById('gallery-find');
+
+function filterGallery() {
+    const term = normalizeSearchValue(galleryFind.value.trim());
+    for (const card of mapChooserGrid.querySelectorAll('.map-chooser-card')) {
+        card.hidden = !normalizeSearchValue(card.querySelector('.map-chooser-card-title').textContent).includes(term);
+    }
+    const archive = mapChooserGrid.querySelector('details');
+    if (archive) {
+        archive.hidden = !archive.querySelector('.map-chooser-card:not([hidden])');
+        archive.open = !!term || !!history.state?.archiveOpen || !!archive.querySelector('.is-active');
+        for (const heading of archive.querySelectorAll('h3')) {
+            let next = heading.nextElementSibling;
+            while (next?.hidden && next.matches('a')) next = next.nextElementSibling;
+            heading.hidden = !next?.matches('a');
+        }
+    }
+    document.getElementById('gallery-empty').hidden = !!mapChooserGrid.querySelector('.map-chooser-card:not([hidden])');
+}
+
+galleryFind.addEventListener('input', () => {
+    filterGallery();
+    mapChooserElement.scrollTop = 0;
+});
+
 function renderMapChooser(items = mapData) {
     if (!mapChooserGrid) return;
     const entries = getPrimaryMapChooserEntries(items);
     const archiveEntries = getArchiveMapChooserEntries(items);
-    const activeMapId = getMapChooserActiveMapId([...entries, ...archiveEntries]);
+    const activeMapId = currentlyLoadedMapId || safeGetStorage(UX_STORAGE_KEYS.lastMapId);
+    const returnMap = [...entries, ...archiveEntries].find(item => item.id === (history.state?.returnMapId || activeMapId)) || entries[0];
+    const returnLabel = `${currentlyLoadedMapId || activeMapId ? 'Return to' : 'Open'} ${returnMap?.name || 'map'}`;
+    mapChooserCloseBtn.querySelector('span').textContent = returnLabel;
+    mapChooserCloseBtn.title = returnLabel;
+    mapChooserCloseBtn.setAttribute('aria-label', returnLabel);
+    function indexParents(list) {
+        for (const item of list) {
+            if (!item.children) continue;
+            for (const child of item.children) galleryParents.set(child, item);
+            indexParents(item.children);
+        }
+    }
+    indexParents(items);
     mapChooserGrid.innerHTML = '';
 
     if (entries.length === 0 && archiveEntries.length === 0) {
@@ -4186,7 +4397,10 @@ function renderMapChooser(items = mapData) {
 
         const summary = document.createElement('summary');
         summary.className = 'map-chooser-archive-summary';
-        summary.textContent = 'Archive';
+        summary.textContent = `Archive · ${archiveEntries.length} maps`;
+        summary.addEventListener('click', () => requestAnimationFrame(() => {
+            if (details.open) summary.scrollIntoView({ block: 'start' });
+        }));
         details.appendChild(summary);
 
         const archiveGrid = document.createElement('div');
@@ -4212,6 +4426,8 @@ function renderMapChooser(items = mapData) {
         details.appendChild(archiveGrid);
         mapChooserGrid.appendChild(details);
     }
+    galleryFind.value = history.state?.galleryQuery || '';
+    filterGallery();
 }
 
 function openMapFromChooser(mapInfo) {
@@ -4559,7 +4775,8 @@ function positionFilterPanel() {
     const maxLeft = Math.max(minLeft, mapRect.width - panelWidth - 10);
     const preferredLeft = (buttonRect.right - mapRect.left) + 8;
     const clampedLeft = Math.max(minLeft, Math.min(preferredLeft, maxLeft));
-    const panelTop = Math.max(10, (buttonRect.top - mapRect.top) - 2);
+    const panelTop = Math.max(10, Math.min(buttonRect.top - mapRect.top - 2, mapRect.height - 410));
+    poiFilterContainer.style.maxHeight = `${Math.max(125, mapRect.height - panelTop - 126)}px`;
 
     poiFilterContainer.style.left = `${clampedLeft}px`;
     poiFilterContainer.style.top = `${panelTop}px`;
@@ -4807,6 +5024,8 @@ function setSearchScope(scope) {
     if (searchScopeAtlasBtn) {
         const active = currentSearchScope === SEARCH_SCOPE_ATLAS;
         searchScopeAtlasBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        searchScopeAtlasBtn.title = active ? 'Search only this map' : 'Include every map';
+        poiSearchInput.placeholder = active ? 'Search all maps' : `Search ${currentMapData?.name || 'this map'}`;
     }
 }
 
@@ -4844,7 +5063,8 @@ function closeSearchResults({ clearMeta = true, preserveScope = false } = {}) {
 }
 
 function normalizeSearchValue(value) {
-    return String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    return String(value || '').normalize('NFD').replace(/\p{M}/gu, '')
+        .replace(/['’]/g, '').replace(/[\s\p{Pd}._/]+/gu, ' ').trim().toLowerCase();
 }
 
 function getSecondarySearchMatchCache(searchContext, normalizedText) {
@@ -5041,14 +5261,14 @@ function setSidebarState(state, updateHash = true) {
         if (shouldBeCollapsed) {
             // Point Right (Expand)
              toggleBtn.innerHTML = `<i class="ui-icon" data-lucide="chevron-right" aria-hidden="true"></i>`;
-             toggleBtn.title = 'Expand Sidebar';
-             toggleBtn.setAttribute('aria-label', 'Expand Sidebar');
+             toggleBtn.title = 'Expand Maps sidebar (S)';
+             toggleBtn.setAttribute('aria-label', 'Expand Maps sidebar');
              toggleBtn.setAttribute('aria-expanded', 'false');
         } else {
             // Point Left (Collapse)
             toggleBtn.innerHTML = `<i class="ui-icon" data-lucide="chevron-left" aria-hidden="true"></i>`;
-            toggleBtn.title = 'Collapse Sidebar';
-            toggleBtn.setAttribute('aria-label', 'Collapse Sidebar');
+            toggleBtn.title = 'Collapse Maps sidebar (S)';
+            toggleBtn.setAttribute('aria-label', 'Collapse Maps sidebar');
             toggleBtn.setAttribute('aria-expanded', 'true');
         }
         refreshLucideIcons();
@@ -5190,16 +5410,16 @@ function updateToggleAllCheckboxState() {
 
 function setCoordsDisplayVisible(visible) {
     if (visible && !currentLatLonBounds) return;
+    if (visible) map.closePopup();
     coordsDisplayEnabled = visible;
     safeSetStorage(UX_STORAGE_KEYS.coordsVisible, String(coordsDisplayEnabled));
     if (toggleCoordsBtn) {
         toggleCoordsBtn.setAttribute('aria-pressed', coordsDisplayEnabled ? 'true' : 'false');
     }
     coordinateDisplay.style.display = coordsDisplayEnabled ? 'block' : 'none';
-    if (isMobileLayoutActive) {
-        coordinateDisplay.style.display = 'none';
-    }
-    renderLatestCoordinates();
+    if (!visible) resetCoordinatePin();
+    else if (isMobileLayoutActive) updateCoordinates({ latlng: map.getCenter() });
+    else renderLatestCoordinates();
     if (mobileCoordsBtn) {
         mobileCoordsBtn.classList.toggle('active', coordsDisplayEnabled);
         mobileCoordsBtn.setAttribute('aria-pressed', coordsDisplayEnabled ? 'true' : 'false');
@@ -5228,7 +5448,7 @@ function buildControlVisibilityState(mapInfo) {
         hasRegions,
         hasRoads,
         hasValidScale,
-        hasBlurb: !!mapInfo.blurb,
+        hasBlurb: true,
         hasLatLonBounds: !!mapInfo.latLonBounds,
         allowGMToolkit,
         atlasSearchCount: getAtlasSearchEntryCount(),
@@ -5308,10 +5528,6 @@ function applyAdvancedControlsLock() {
     coordinateDisplay.style.display = 'none';
     setAuxPanelVisible(gmPill, false);
     setAuxPanelVisible(sessionToolkitPanel, false);
-    if (activeFiltersContainer) {
-        activeFiltersContainer.style.display = 'none';
-        activeFiltersContainer.innerHTML = '';
-    }
     updatePanelToggleButtons();
 }
 
@@ -5320,10 +5536,6 @@ function applyMobileLayoutVisibility(mapInfo) {
     coordinateDisplay.style.display = coordsDisplayEnabled && mapInfo.latLonBounds ? 'block' : 'none';
     setAuxPanelVisible(gmPill, isMobileSurfaceMode(MOBILE_SURFACE_MODE_TOOLS) && mobileToolsPanelMode === MOBILE_TOOLS_PANEL_GM, 'flex');
     setAuxPanelVisible(sessionToolkitPanel, isMobileSurfaceMode(MOBILE_SURFACE_MODE_TOOLS) && mobileToolsPanelMode === MOBILE_TOOLS_PANEL_TOOLKIT);
-    if (activeFiltersContainer) {
-        activeFiltersContainer.style.display = 'none';
-        activeFiltersContainer.innerHTML = '';
-    }
 }
 
 function updateCurrentControlVisibility(selectedMap = null) {
@@ -5355,7 +5567,7 @@ function updateCurrentControlVisibility(selectedMap = null) {
         applyMobileLayoutVisibility(mapInfo);
     }
 
-    if (!isMobileLayoutActive && mapInfo.latLonBounds) {
+    if (mapInfo.latLonBounds && !isEmbeddedView) {
         coordinateDisplay.style.display = coordsDisplayEnabled ? 'block' : 'none';
     } else {
         coordinateDisplay.style.display = 'none';
@@ -5382,113 +5594,89 @@ function unlockAdvancedControls(reason = 'interaction') {
     trackAnalytics('advanced_controls_unlocked', { reason });
 }
 
-function getSearchFilterChips() {
-    const chips = [];
-    const searchTerm = poiSearchInput.value.trim();
-    if (searchTerm) {
-        chips.push({
-            label: `Search: ${searchTerm}`,
-            clear: () => {
-                poiSearchInput.value = '';
-                updateVisibleMarkersAndSearch();
-                poiSearchInput.focus();
-                trackAnalytics('search_cleared', { source: 'chip' });
-            }
-        });
-    }
-    return chips;
-}
-
-function getHiddenFilterChips() {
-    const chips = [];
-    const hiddenFilters = [];
-
-    // ⚡ Bolt: Early return for hidden filters check if all items are already toggled visible
-    const allChecked = filterToggleAllCheckbox && filterToggleAllCheckbox.checked && !filterToggleAllCheckbox.indeterminate;
-
-    if (!allChecked && poiFilterCheckboxesLive) {
-        // ⚡ Bolt: Convert live HTMLCollection to a static array for O(1) length and index access (Measured improvement: ~91% faster)
-        const staticCheckboxes = getStaticPoiFilterCheckboxes();
-        for (let i = 0; i < staticCheckboxes.length; i++) {
-            const checkbox = staticCheckboxes[i];
-            if (checkbox.type === 'checkbox' && checkbox.id !== 'filter-toggle-all') {
-                if ((checkbox.classList.contains('poi-filter-checkbox') ||
-                     checkbox.classList.contains('region-type-filter') ||
-                     checkbox.classList.contains('line-type-filter')) &&
-                    !checkbox.checked) {
-                    hiddenFilters.push(checkbox);
-                }
-            }
-        }
-    }
-
-    if (hiddenFilters.length > 0) {
-        if (hiddenFilters.length > 6) {
-            chips.push({
-                label: `${hiddenFilters.length} filters hidden`,
-                clear: () => {
-                    filterToggleAllCheckbox.checked = true;
-                    filterToggleAllCheckbox.dispatchEvent(new Event('change', { bubbles: true }));
-                }
-            });
-        } else {
-            hiddenFilters.forEach(checkbox => {
-                const label = checkbox.nextElementSibling?.textContent?.trim() || checkbox.value || 'Filter';
-                chips.push({
-                    label,
-                    clear: () => {
-                        checkbox.checked = true;
-                        checkbox.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
-                });
-            });
-        }
-    }
-    return chips;
-}
-
-function renderFilterChips(chips) {
-    activeFiltersContainer.innerHTML = '';
-    if (chips.length === 0) {
-        activeFiltersContainer.style.display = 'none';
-        return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    chips.forEach(chip => {
-        const chipEl = document.createElement('span');
-        chipEl.className = 'active-filter-chip';
-        chipEl.textContent = chip.label;
-
-        const clearBtn = document.createElement('button');
-        clearBtn.type = 'button';
-        clearBtn.setAttribute('aria-label', `Clear ${chip.label}`);
-        clearBtn.textContent = '×';
-        clearBtn.addEventListener('click', (event) => {
-            event.stopPropagation();
-            chip.clear();
-        });
-
-        chipEl.appendChild(clearBtn);
-        fragment.appendChild(chipEl);
-    });
-    activeFiltersContainer.appendChild(fragment);
-
-    activeFiltersContainer.style.display = 'flex';
-}
-
 function updateActiveFilterChips() {
-    if (!activeFiltersContainer || isEmbeddedView || isMobileLayoutActive) {
-        if (activeFiltersContainer) {
-            activeFiltersContainer.style.display = 'none';
-            activeFiltersContainer.innerHTML = '';
+    const hidden = getStaticPoiFilterCheckboxes().filter(box =>
+        !box.checked && box.matches('.poi-filter-checkbox, .region-type-filter, .line-type-filter, .journey-filter'));
+    placesLayer.hidden = !allMapMarkers.length;
+    regionsLayer.hidden = !allMapRegions.length;
+    placesLayer.setAttribute('aria-pressed', String(markersVisible));
+    regionsLayer.setAttribute('aria-pressed', String(regionsVisible));
+    const count = hidden.length + Number(!!selectedPlaceType)
+        + Number(!placesLayer.hidden && !markersVisible) + Number(!regionsLayer.hidden && !regionsVisible);
+    searchRefineFiltersBtn.dataset.label = count ? `Filters · ${count}` : 'Filters';
+    if (!mobileFilterExpanded) searchRefineFiltersBtn.textContent = searchRefineFiltersBtn.dataset.label;
+    searchRefineClearBtn.disabled = !poiSearchInput.value;
+    const total = renderedSearchResults.length;
+    document.getElementById('close-layers').textContent = poiSearchInput.value && total
+        ? `Results (${total})` : 'Done';
+    if (!poiSearchInput.value || currentSearchScope !== SEARCH_SCOPE_MAP ||
+        searchResultsContainer.style.display !== 'block') return;
+    searchResultsContainer.querySelector('.hidden-match')?.remove();
+    const term = normalizeSearchValue(poiSearchInput.value);
+    const relevant = new Set();
+    if (count) {
+        for (const { poiData } of allMapMarkers) {
+            if (poiData && normalizeSearchValue(poiData.name).includes(term)) relevant.add(getPoiGroup(poiData.type));
         }
-        return;
+        for (const { regionData } of allMapRegions) {
+            if (regionData && normalizeSearchValue(regionData.name).includes(term)) relevant.add(regionData.value || regionData.name);
+        }
+        for (const { roadData } of allMapLines) {
+            if (roadData && normalizeSearchValue(roadData.name).includes(term)) relevant.add(roadData.type);
+        }
     }
-
-    const chips = [...getSearchFilterChips(), ...getHiddenFilterChips()];
-    renderFilterChips(chips);
+    const matches = hidden.filter(box => relevant.has(box.value));
+    if (!matches.length && !selectedPlaceType) return;
+    const reveal = document.createElement('button');
+    reveal.type = 'button';
+    reveal.className = 'hidden-match';
+    reveal.textContent = matches.length ? `Show hidden matches · ${matches.map(box => box.value).join(', ')}` : 'Include all place types';
+    reveal.addEventListener('click', () => {
+        for (const box of matches) box.checked = true;
+        clearPlaceType();
+        refreshLayers();
+        poiSearchInput.focus();
+    });
+    searchResultsContainer.prepend(reveal);
 }
+
+function clearPlaceType() {
+    selectedPlaceType = '';
+    const select = document.getElementById('place-type');
+    if (select) select.value = '';
+}
+
+function refreshLayers() {
+    updateToggleAllCheckboxState();
+    updateVisibleRegions();
+    updateVisibleLines();
+    updateVisibleMarkersAndSearch();
+}
+
+document.getElementById('reset-layers').addEventListener('click', () => {
+    clearPlaceType();
+    markersVisible = regionsVisible = true;
+    setFilterCheckboxesChecked(true);
+    refreshLayers();
+    updateVisibleJourneys(true);
+    syncOverlayButtons();
+});
+document.getElementById('close-layers').addEventListener('click', () => {
+    toggleFilterPanel();
+    if (isMobileLayoutActive) document.getElementById('mobile-search-card-body').scrollTop = 0;
+    poiSearchInput.focus({ preventScroll: true });
+});
+placesLayer.addEventListener('click', () => {
+    markersVisible = !markersVisible;
+    updateVisibleMarkersAndSearch();
+    syncOverlayButtons();
+});
+regionsLayer.addEventListener('click', () => {
+    regionsVisible = !regionsVisible;
+    updateVisibleRegions();
+    updateActiveFilterChips();
+    syncOverlayButtons();
+});
 
 if (searchRefineFiltersBtn) {
     searchRefineFiltersBtn.addEventListener('click', (event) => {
@@ -5502,18 +5690,11 @@ if (searchRefineFiltersBtn) {
 if (searchRefineClearBtn) {
     searchRefineClearBtn.addEventListener('click', (event) => {
         event.stopPropagation();
+        debouncedUpdateVisibleMarkersAndSearch.cancel();
+        searchUpdatePending = false;
         poiSearchInput.value = '';
-        setSearchScope(SEARCH_SCOPE_MAP);
-
-        filterToggleAllCheckbox.checked = true;
-        filterToggleAllCheckbox.indeterminate = false;
-        setFilterCheckboxesChecked(true);
-
-        updateToggleAllCheckboxState();
         updateVisibleMarkersAndSearch();
-        updateVisibleRegions();
-        updateVisibleLines();
-        updateVisibleJourneys(true);
+        poiSearchInput.focus();
         trackAnalytics('search_refine_cleared');
     });
 }
@@ -5732,6 +5913,7 @@ function openAtlasSearchResult(entry) {
     const nextSearch = params.toString() ? `?${params.toString()}` : '';
     const nextHash = generateHash(entry.mapId, currentSidebarState);
     const nextUrl = buildAppUrlWithHash(nextHash, nextSearch);
+    rememberMapEntry();
     history.pushState(
         {
             mapId: entry.mapId,
@@ -5760,7 +5942,7 @@ function openAtlasSearchResult(entry) {
     });
 }
 
-function renderSearchResults(term, results) {
+function renderSearchResults(term, results, total = results.length) {
     renderedSearchResults = results;
     activeSearchResultIndex = results.length > 0 ? 0 : -1;
     searchResultsContainer.innerHTML = '';
@@ -5792,7 +5974,7 @@ function renderSearchResults(term, results) {
             const searchAtlasBtn = document.createElement('button');
             searchAtlasBtn.type = 'button';
             searchAtlasBtn.className = 'search-broaden-scope';
-            searchAtlasBtn.textContent = `Search the ${getSearchScopeLabel(SEARCH_SCOPE_ATLAS)}`;
+            searchAtlasBtn.textContent = 'Search all maps';
             searchAtlasBtn.addEventListener('click', () => {
                 poiSearchInput.focus();
                 searchScopeAtlasBtn.click();
@@ -5807,8 +5989,9 @@ function renderSearchResults(term, results) {
         const summary = document.createElement('div');
         summary.className = 'search-results-summary';
         summary.setAttribute('role', 'presentation');
-        summary.setAttribute('aria-hidden', 'true');
-        summary.textContent = `${results.length} result${results.length === 1 ? '' : 's'} in ${getSearchScopeLabel()}`;
+        summary.textContent = total > results.length
+            ? 'Showing the first ' + results.length + ' of ' + total + ' · Refine your search'
+            : `${results.length} result${results.length === 1 ? '' : 's'} in ${getSearchScopeLabel()}`;
         searchResultsContainer.appendChild(summary);
 
         const searchRegex = term ? new RegExp(escapeRegExp(term), 'gi') : null;
@@ -5816,6 +5999,12 @@ function renderSearchResults(term, results) {
         const fragment = document.createDocumentFragment();
 
         results.forEach((result, index) => {
+            if (result.mention && !results[index - 1]?.mention) {
+                const heading = document.createElement('div');
+                heading.className = 'search-results-summary';
+                heading.textContent = 'Also mentioned in';
+                fragment.appendChild(heading);
+            }
             const resultItem = document.createElement('div');
             resultItem.className = 'search-result-item';
             resultItem.id = `search-result-${index}`;
@@ -5882,6 +6071,7 @@ function renderSearchResults(term, results) {
 function sortSearchResults(results) {
     return results
         .sort((a, b) => {
+            if (!!a.mention !== !!b.mention) return a.mention ? 1 : -1;
             if (b.score !== a.score) return b.score - a.score;
             const groupDelta = (SEARCH_RESULT_GROUP_INDEX[a.group] ?? -1) - (SEARCH_RESULT_GROUP_INDEX[b.group] ?? -1);
             if (groupDelta !== 0) return groupDelta;
@@ -5922,7 +6112,8 @@ function searchMapMarkers(searchTerm, results, allPoiGroupsChecked, activeSpecif
         }
 
         const poiGroup = searchContext.poiGroup;
-        const groupMatch = allPoiGroupsChecked || activeSpecificGroupFilters.has(poiGroup);
+        const groupMatch = (allPoiGroupsChecked || activeSpecificGroupFilters.has(poiGroup))
+            && (!selectedPlaceType || selectedPlaceType === poi.type);
         let match = { matched: false, score: -1, matchedByContent: false };
         // ⚡ Bolt: Skip expensive string concatenation and fuzzy matching when the user is only filtering (search is empty) or the marker is filtered out.
         if (searchFiltersCurrentMap && groupMatch && hasSearchTerm) {
@@ -5951,9 +6142,10 @@ function searchMapMarkers(searchTerm, results, allPoiGroupsChecked, activeSpecif
         if (searchFiltersCurrentMap && groupMatch && match.matched && hasSearchTerm) {
             results.push({
                 group: 'poi',
-                badge: 'POI',
+                badge: poi.type || 'Place',
                 title: poi.name,
                 subtitle: match.matchedByContent ? `Matched in ${poiGroup.toLowerCase()} details` : poiGroup,
+                mention: match.matchedByContent,
                 score: match.score,
                 onSelect: () => {
                     if (!currentMarkerGroup.hasLayer(marker)) {
@@ -6027,6 +6219,7 @@ function searchMapRegions(searchTerm, results, searchFiltersCurrentMap) {
                         badge: 'Region',
                         title: region.name,
                         subtitle: match.matchedByContent ? `Matched in ${region.type || 'region'} description` : (region.value || region.type || 'Region'),
+                        mention: match.matchedByContent,
                         score: match.score,
                         onSelect: () => {
                             map.fitBounds(layer.getBounds(), { maxZoom: Math.max(map.getZoom(), 1), ...getZoomAnimationOptions() });
@@ -6075,6 +6268,7 @@ function searchMapLines(searchTerm, results, searchFiltersCurrentMap) {
                         badge: 'Line',
                         title: lineName,
                         subtitle: match.matchedByContent ? `Matched in ${lineType.toLowerCase()} details` : lineType,
+                        mention: match.matchedByContent,
                         score: match.score,
                         onSelect: () => {
                             map.fitBounds(layer.getBounds(), { maxZoom: Math.max(map.getZoom(), 1), ...getZoomAnimationOptions() });
@@ -6106,13 +6300,14 @@ function searchAtlasIndex(searchTerm, results) {
 
             results.push({
                 group: entry.kind,
-                badge: entry.kind === 'map' ? 'Map' : (entry.typeLabel || entry.kind),
+                badge: entry.kind === 'map' ? 'Open map' : entry.kind === 'region' ? 'Region' : (entry.typeLabel || entry.kind),
                 title: entry.name,
                 subtitle: [
                     entry._mapPath || entry.mapName || entry.mapId,
                     entry.mapId === currentlyLoadedMapId ? 'Current map' : '',
                     match.matchedByContent ? 'matched in details' : ''
                 ].filter(Boolean).join(' • '),
+                mention: match.matchedByContent,
                 score: match.score + (entry.kind === 'map' ? 10 : 0),
                 onSelect: () => openAtlasSearchResult(entry)
             });
@@ -6165,7 +6360,7 @@ function updateVisibleMarkersAndSearch() {
     if (!searchTerm) {
         closeSearchResults({ preserveScope: true });
     } else {
-        renderSearchResults(searchTerm, sortSearchResults(results));
+        renderSearchResults(searchTerm, sortSearchResults(results), results.length);
     }
 
     updateActiveFilterChips();
@@ -6312,6 +6507,7 @@ function updateTravelTime() {
 // --- Function to Populate Filter Checkboxes (in the panel) ---
 function populateFilters(pointsOfInterest, mapId) {
     // Clear existing dynamic filters
+    selectedPlaceType = '';
     if (dynamicFiltersContainer) {
         dynamicFiltersContainer.replaceChildren();
     }
@@ -6447,9 +6643,22 @@ function addJourneysToMap(selectedMap) {
 }
 
 function populatePOIFilters(pointsOfInterest) {
+    const types = [...new Set(pointsOfInterest.map(point => point.type).filter(Boolean))].sort();
+    if (types.length > 1) {
+        const select = document.createElement('select');
+        select.id = 'place-type';
+        select.setAttribute('aria-label', 'Filter by place type');
+        select.add(new Option('All place types', ''));
+        for (const type of types) select.add(new Option(type, type));
+        select.addEventListener('change', () => {
+            selectedPlaceType = select.value;
+            updateVisibleMarkersAndSearch();
+        });
+        dynamicFiltersContainer.appendChild(select);
+    }
     if (poiFilterContainer.querySelector('h3')) {
         const poiHeader = document.createElement('h3');
-        poiHeader.textContent = getConfigValue('taxonomy.labels.poiTypes', 'POI Types:');
+        poiHeader.textContent = getConfigValue('taxonomy.labels.poiTypes', 'Place categories');
         dynamicFiltersContainer.appendChild(poiHeader);
     }
     const relevantGroupsObj = Object.create(null);
@@ -6473,6 +6682,16 @@ function populatePOIFilters(pointsOfInterest) {
         const label = document.createElement('label');
         label.htmlFor = filterId;
         label.textContent = groupName;
+        const icon = getPoiTypeIconUrl(pointsOfInterest.find(point => getPoiGroup(point.type) === groupName)?.type)
+            || poiGroupIconConfig[groupName];
+        if (icon) {
+            const symbol = document.createElement('img');
+            symbol.src = icon;
+            symbol.width = 18;
+            symbol.height = 24;
+            symbol.alt = '';
+            label.prepend(symbol);
+        }
         div.appendChild(checkbox);
         div.appendChild(label);
         fragment.appendChild(div);
@@ -7262,6 +7481,9 @@ function checkAndFocusFeature() {
         }
     } else {
         hideShareRelayPrompt('not_focused');
+        if (poiName || regionName || lineName) {
+            showMapNotice(`We couldn’t find “${poiName || regionName || lineName}” on ${currentMapData.name}.`);
+        }
     }
     return focused;
 }
@@ -7282,6 +7504,7 @@ if (sidebarBackToChooserBtn) {
         galleryParams.set('gallery', 'true');
         const gallerySearch = `?${galleryParams.toString()}`;
 
+        rememberMapEntry();
         history.pushState(
             {
                 mapId: null,
@@ -7322,6 +7545,7 @@ function updateURLWithMapView() {
         const lng = parseFloat(center.lng.toFixed(4));
         const newView = `${lat},${lng},${zoom}`;
 
+        rememberMapEntry();
         saveMapView(currentlyLoadedMapId, newView);
         safeSetStorage(UX_STORAGE_KEYS.lastMapId, currentlyLoadedMapId);
     }, 500); // 500ms debounce
@@ -7367,12 +7591,13 @@ function replaceMapHistoryState(mapId, updateHash = true) {
 }
 
 function resetMapState() {
+    mapNotice.hidden = true;
     if (typeof travelPlanner !== 'undefined') travelPlanner?.reset();
     if (typeof cityAddresses !== 'undefined') cityAddresses?.load({});
     currentJourneyLayers.forEach(layer => map.removeLayer(layer));
     currentJourneyLayers.clear();
     cancelIdleTileWarmup({ removeDetailLayer: true });
-    if (isMeasuringMultiPoint) finalizeMultiPointMeasure(false);
+    if (isMeasuringMultiPoint || multiPointPath.length) finalizeMultiPointMeasure(false);
     measurementLayerGroup.clearLayers();
 
     searchControlContainer.style.display = 'none';
@@ -7388,6 +7613,7 @@ function resetMapState() {
     setSearchMeta('');
     updateActiveFilterChips();
 
+    selectedPlaceType = '';
     if (dynamicFiltersContainer) {
         dynamicFiltersContainer.replaceChildren();
     }
@@ -7446,7 +7672,7 @@ function populatePOIsOnMap(selectedMap) {
                     if (marker) {
                         marker.poiData = point;
                         // Leaflet evaluates popup content on open; keep map-dependent actions current.
-                        marker.bindPopup(() => createPopupContent(point, 'poi'), { minWidth: 250 });
+                        marker.bindPopup(() => createPopupContent(point, 'poi'), { minWidth: 250, autoPan: false });
                         marker.bindTooltip(createPoiTooltipContent(point), getPoiTooltipOptions());
                         if (typeof marker.on === 'function') {
                             marker.on('popupopen', () => {
@@ -7488,11 +7714,10 @@ function populatePOIsOnMap(selectedMap) {
 
 function finalizeMapUI(requestedMapId, selectedMap) {
     if (currentMapName) {
-        currentMapName.textContent = selectedMap.name || '';
+        currentMapName.textContent = (selectedMap.name || '').replace(/^The Port City of /, '');
         currentMapName.hidden = !selectedMap.name;
     }
-    toggleMarkersBtn.classList.toggle('markers-hidden', !markersVisible);
-    toggleMarkersBtn.title = markersVisible ? 'Hide Markers & Regions' : 'Show Markers & Regions';
+    syncOverlayButtons();
     toggleMarkersBtn.setAttribute('aria-label', toggleMarkersBtn.title);
 
     renderMapBlurbContent(selectedMap);
@@ -7501,6 +7726,7 @@ function finalizeMapUI(requestedMapId, selectedMap) {
     }
 
     updateCurrentControlVisibility(selectedMap);
+    setSearchScope(currentSearchScope);
     updateActiveFilterChips();
 
     for (const activeRow of mapListElement.querySelectorAll('.folder-header.active')) {
@@ -7513,12 +7739,13 @@ function finalizeMapUI(requestedMapId, selectedMap) {
         activeRow.classList.add('active');
         activeRow.querySelector('.folder-main-action').setAttribute('aria-current', 'true');
         activeRow.querySelector('.sidebar-map-action-label').textContent = 'Viewing';
-        for (let folder = activeRow.closest('.folder'); folder; folder = folder.parentElement.closest('.folder')) {
-            folder.classList.remove('closed');
-            syncFolderExpandedAria(folder);
-        }
     }
 
+    updateAtlasPath(activeRow);
+    document.getElementById('atlas-hint').textContent = allMapMarkers.length
+        ? 'Choose a pin for its story or search by name.'
+        : 'Zoom in to explore the artwork or try another map.';
+    document.title = `${selectedMap.name} · Hiraeth`;
     currentlyLoadedMapId = requestedMapId;
     safeSetStorage(UX_STORAGE_KEYS.lastMapId, requestedMapId);
     loadingMapId = null;
@@ -7622,6 +7849,8 @@ function renderMapFeatures(selectedMap, requestedMapId) {
     map.off('mousemove', updateCoordinates);
     if (selectedMap.latLonBounds) {
         currentLatLonBounds = selectedMap.latLonBounds;
+        resetCoordinatePin();
+        updateCoordinates({ latlng: map.getCenter() });
         map.on('mousemove', updateCoordinates);
     } else {
         currentLatLonBounds = null;
@@ -7685,7 +7914,9 @@ function finalizeMapLoadState(requestedMapId, selectedMap, usingAlternateMobileI
     // setupMapLayers already fitted a plain overview. A second fit can round
     // differently and make Leaflet discard and request the same tiles again.
     const params = new URLSearchParams(window.location.search);
-    if (resolveInitialMapViewport(params).mode !== 'fit-bounds' ||
+    if (mapRasterLoad?.viewport) {
+        restoreMapEntry(mapRasterLoad.viewport);
+    } else if (resolveInitialMapViewport(params).mode !== 'fit-bounds' ||
         !isMapAtOverview(L.latLngBounds(currentBounds).getCenter(), map.getSize())) {
         applySearchParamsToCurrentMap(params);
     }
@@ -8066,7 +8297,7 @@ function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingA
     attachingRaster = false;
 }
 
-async function loadMap(mapId, updateHash = true, preResolvedMap = null, { waitForRaster = false } = {}) {
+async function loadMap(mapId, updateHash = true, preResolvedMap = null, { waitForRaster = false, viewport = null } = {}) {
     const loadStartedAt = performance.now();
     const requestedMapId = String(mapId || '').trim();
     const manifestEntry = preResolvedMap || findMapRecursive(mapData, requestedMapId);
@@ -8110,6 +8341,7 @@ async function loadMap(mapId, updateHash = true, preResolvedMap = null, { waitFo
     let finishRasterLoad;
     const rasterReady = new Promise(resolve => { finishRasterLoad = resolve; });
     mapRasterLoad = {
+        viewport,
         ready: rasterReady,
         finish() {
             mapRasterLoad = null;
@@ -8206,7 +8438,7 @@ function addRegionsToMap(mapId) {
         });
 
         polygon.bindPopup(() => createPopupContent(region, 'region'), {
-            minWidth: 250 // Set a min-width for consistency
+            minWidth: 250, autoPan: false
         });
 
         polygon.regionData = region; // Store data for filtering
@@ -8265,7 +8497,7 @@ function updateVisibleRegions() {
         const typeMatch = allTypesChecked || valueFilterValues.has(regionFilterValue);
 
         // Apply visibility and interactivity based on *both* the overall toggle AND the type filter match
-        if (regionsVisible && typeMatch) { // regionsVisible is synced with markersVisible
+        if (regionsVisible && typeMatch) {
             const targetFillOpacity = region.fillOpacity || 0.2;
             let styleChanged = false;
             if (layer.options.stroke !== true || layer.options.fill !== true || layer.options.opacity !== 1 || layer.options.fillOpacity !== targetFillOpacity) {
@@ -8293,6 +8525,75 @@ function updateVisibleRegions() {
 }
 
 // --- Populate Sidebar (Recursive Function) ---
+const atlasFind = document.getElementById('atlas-find');
+const atlasPath = document.getElementById('atlas-path');
+
+function updateAtlasPath(row) {
+    const path = [];
+    for (let node = row; node; node = node.parentElement.parentElement.closest('.folder')?.firstElementChild) {
+        path.unshift(node.querySelector('.folder-main-action-label').textContent);
+    }
+    atlasPath.hidden = !path.length;
+    atlasPath.textContent = path.join(' › ');
+    atlasPath.setAttribute('aria-label', `Reveal current map, ${atlasPath.textContent}`);
+    revealCurrentMap();
+}
+
+function revealCurrentMap(focus = false) {
+    if (atlasFind.value) {
+        atlasFind.value = '';
+        filterAtlasTree();
+    }
+    const row = mapListElement.querySelector('.folder-header.active');
+    if (!row) return;
+    for (let folder = row.closest('.folder'); folder; folder = folder.parentElement.closest('.folder')) {
+        folder.classList.remove('closed');
+        syncFolderExpandedAria(folder);
+    }
+    requestAnimationFrame(() => {
+        if (sidebar.inert || !row.isConnected) return;
+        row.scrollIntoView({ block: 'nearest' });
+        if (focus) row.querySelector('.folder-main-action').focus({ preventScroll: true });
+    });
+}
+
+function filterAtlasTree() {
+    const term = normalizeSearchValue(atlasFind.value.trim());
+    // Work from leaves up, keeping ancestors of every match visible.
+    for (const item of [...mapListElement.querySelectorAll('li')].reverse()) {
+        const label = item.querySelector(':scope > .folder-header .folder-main-action-label');
+        const match = label && normalizeSearchValue(label.textContent).includes(term);
+        const child = item.querySelector(':scope > ul > li:not([hidden])');
+        item.hidden = !!term && !match && !child;
+        if (!item.classList.contains('folder')) continue;
+        if (term && child && item.classList.contains('closed')) {
+            item.dataset.searchExpanded = 'true';
+            item.classList.remove('closed');
+        } else if ((!term || !child) && item.dataset.searchExpanded) {
+            item.classList.add('closed');
+            delete item.dataset.searchExpanded;
+        }
+        syncFolderExpandedAria(item);
+    }
+    document.getElementById('atlas-empty').hidden = !!mapListElement.querySelector(':scope > li:not([hidden])');
+}
+
+sidebar.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || !isMobileLayoutActive || !isMobileSurfaceMode(MOBILE_SURFACE_MODE_ATLAS)) return;
+    const stops = [...sidebar.querySelectorAll('button:enabled, input:enabled')].filter(el => el.getClientRects().length);
+    const first = stops[0], last = stops.at(-1);
+    if (event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+    }
+});
+document.getElementById('atlas-guide').addEventListener('click', () => {
+    closeMobileSheet({ restoreFocus: true });
+    openAboutModal?.('guide', 'atlas');
+});
+atlasFind.addEventListener('input', filterAtlasTree);
+atlasPath.addEventListener('click', () => revealCurrentMap(true));
+
 function syncFolderExpandedAria(folderListItem) {
     if (!folderListItem) return;
     const header = folderListItem.querySelector('.folder-header');
@@ -8368,6 +8669,7 @@ function createSidebarListItem(item) {
         header.dataset.mapId = item.id;
         const actionLabel = document.createElement('span');
         actionLabel.className = 'sidebar-map-action-label';
+        mainAction.title = `Open ${name} map`;
         actionLabel.textContent = 'Open map';
         actionLabel.setAttribute('aria-hidden', 'true');
         mainAction.appendChild(actionLabel);
@@ -8449,10 +8751,12 @@ function populateSidebar(parentElement, items) {
 // populateSidebar is now called within initializeApp after data is loaded
 
 // --- Sidebar Toggle Button Logic ---
-toggleBtn.addEventListener('click', () => {
+toggleBtn.addEventListener('click', (event) => {
     unlockAdvancedControls('sidebar_toggle');
     const newState = container.classList.contains('sidebar-collapsed') ? 'o' : 'c';
     setSidebarState(newState, true);
+    if (newState === 'o') revealCurrentMap(event.detail === 0);
+    else toggleBtn.focus({ preventScroll: true });
 });
 
 if (mobileSheetLauncherBtn) {
@@ -8810,7 +9114,7 @@ function addRoadsToMap(mapId) {
         polyline.originalOpacity = road.opacity || 0.8;
 
         polyline.bindPopup(() => createPopupContent(road, 'line'), {
-            minWidth: 250
+            minWidth: 250, autoPan: false
         });
 
         polyline.roadData = road; // Store data for filtering
@@ -8964,7 +9268,7 @@ function projectMapPointToLatLon(point, latLonBounds, imageBounds) {
 }
 
 function renderLatestCoordinates() {
-    if (!coordsDisplayEnabled || isMobileLayoutActive || !latestCoordinatePoint) return;
+    if (!coordsDisplayEnabled || !latestCoordinatePoint) return;
     if (coordinateDisplay.hidden || coordinateDisplay.style.display === 'none') return;
     // A point from a previous map must not be projected onto the current map.
     if (latestCoordinatePoint.bounds !== currentBounds || latestCoordinatePoint.latLonBounds !== currentLatLonBounds) return;
@@ -8983,6 +9287,29 @@ function updateCoordinates(e) {
     renderLatestCoordinates();
 }
 
+const pinCoordinates = document.getElementById('pin-coordinates');
+function resetCoordinatePin() {
+    coordsLocked = false;
+    pinCoordinates.textContent = 'Pin center';
+    pinCoordinates.setAttribute('aria-pressed', 'false');
+}
+
+pinCoordinates.addEventListener('click', () => {
+    if (coordsLocked) {
+        resetCoordinatePin();
+        updateCoordinates({ latlng: map.getCenter() });
+        return;
+    }
+    updateCoordinates({ latlng: map.getCenter() });
+    coordsLocked = true;
+    pinCoordinates.textContent = 'Pinned · Resume';
+    pinCoordinates.setAttribute('aria-pressed', 'true');
+});
+
+map.on('moveend', () => {
+    if (isMobileLayoutActive && coordsDisplayEnabled) updateCoordinates({ latlng: map.getCenter() });
+});
+
 // --- Map Click Handler ---
 map.on('click', function (e) {
     if (shouldIgnoreMapPointerEvent(e)) return;
@@ -8994,10 +9321,7 @@ map.on('click', function (e) {
 });
 map.on('dblclick', function (e) {
     if (isMeasuringMultiPoint) return;
-    if (!coordsLocked) {
-        updateCoordinates(e); // one last update to lock in the current coords
-    }
-    coordsLocked = !coordsLocked;
+    map.closePopup();
     // Hide filter panel if clicking outside
     if (filtersPanelVisible && !poiFilterContainer.contains(e.originalEvent.target) && e.originalEvent.target !== toggleFiltersBtn && !toggleFiltersBtn.contains(e.originalEvent.target)) {
         toggleFilterPanel();
@@ -9087,6 +9411,7 @@ if (mobileCoordsBtn) {
     mobileCoordsBtn.addEventListener('click', (event) => {
         event.stopPropagation();
         if (mobileCoordsBtn.hidden || mobileCoordsBtn.disabled) return;
+        closeMobileSheet({ restoreFocus: true });
         unlockAdvancedControls('mobile_coords_toggle');
         setCoordsDisplayVisible(!coordsDisplayEnabled);
     });
@@ -9095,6 +9420,7 @@ if (mobileCoordsBtn) {
 if (mobileHelpBtn) {
     mobileHelpBtn.addEventListener('click', (event) => {
         event.stopPropagation();
+        closeMobileSheet({ restoreFocus: true });
         if (openAboutModal) openAboutModal('guide', 'mobile_sheet');
     });
 }
@@ -9126,13 +9452,19 @@ window.addEventListener('popstate', (event) => {
         return;
     }
 
+    const leavingGallery = !mapChooserElement.hidden;
     setMapChooserVisible(false);
+    const viewport = event.state?.viewport;
     // resetMapState removes the previous layer before the new map ID is committed.
     if (targetMapId !== currentlyLoadedMapId || !currentImageLayer) {
-        loadMap(targetMapId || '', false); // Load map without pushing new state
-    } else {
-        applySearchParamsToCurrentMap(new URLSearchParams(window.location.search));
+        loadMap(targetMapId || '', false, null, { viewport });
+    } else if (!leavingGallery) {
+        map.closePopup();
+        if (viewport) restoreMapEntry(viewport);
+        else applySearchParamsToCurrentMap(new URLSearchParams(window.location.search));
+        revealCurrentMap();
     }
+    if (!restoreMapChooserTriggerOnPopState) mapElement.focus({ preventScroll: true });
     if (targetSidebarState && targetSidebarState !== currentSidebarState) {
         setSidebarState(targetSidebarState, false); // Set sidebar without updating hash
     }
@@ -9157,6 +9489,18 @@ window.addEventListener('beforeunload', () => {
 
 
 // --- Custom Zoom Control Logic ---
+function fitWholeMap() {
+    if (!currentBounds) return;
+    closeMobileSheet({ restoreFocus: false });
+    map.closePopup();
+    syncMapZoomFloor({ explicitZoom: null });
+    map.fitBounds(currentBounds, { animate: false });
+    mapElement.focus({ preventScroll: true });
+}
+
+document.getElementById('fit-map-btn').addEventListener('click', fitWholeMap);
+document.getElementById('mobile-fit-btn').addEventListener('click', fitWholeMap);
+
 const customZoomInBtn = document.getElementById('custom-zoom-in');
 const customZoomOutBtn = document.getElementById('custom-zoom-out');
 
@@ -9177,21 +9521,20 @@ if (customZoomOutBtn) {
 }
 
 // --- Marker Toggle Button Logic ---
+function syncOverlayButtons() {
+    const visible = markersVisible || regionsVisible;
+    toggleMarkersBtn.title = visible ? 'Hide places and boundaries' : 'Show places and boundaries';
+    toggleMarkersBtn.setAttribute('aria-label', toggleMarkersBtn.title);
+    toggleMarkersBtn.classList.toggle('markers-hidden', !visible);
+    mobileMarkersBtn.classList.toggle('active', visible);
+    mobileMarkersBtn.setAttribute('aria-pressed', String(visible));
+}
+
 function toggleMarkersVisibility() {
-    markersVisible = !markersVisible;
-    regionsVisible = markersVisible; // Sync regions with markers
-
-    toggleMarkersBtn.title = markersVisible ? "Hide Markers & Regions" : "Show Markers & Regions";
-    toggleMarkersBtn.setAttribute('aria-label', markersVisible ? "Hide Markers & Regions" : "Show Markers & Regions");
-    toggleMarkersBtn.classList.toggle('markers-hidden', !markersVisible);
-
-    updateVisibleRegions(); // Update regions visibility
-    updateVisibleMarkersAndSearch(); // Update marker visibility
-
-    if (mobileMarkersBtn) {
-        mobileMarkersBtn.classList.toggle('active', markersVisible);
-        mobileMarkersBtn.setAttribute('aria-pressed', markersVisible ? 'true' : 'false');
-    }
+    markersVisible = regionsVisible = !(markersVisible || regionsVisible);
+    syncOverlayButtons();
+    updateVisibleRegions();
+    updateVisibleMarkersAndSearch();
     trackAnalytics('markers_toggled', { visible: markersVisible });
 }
 
@@ -9246,6 +9589,7 @@ const debouncedUpdateVisibleMarkersAndSearch = debounce(() => {
 }, 150);
 poiSearchInput.addEventListener('input', () => {
     closeSearchResults({ preserveScope: true });
+    searchRefineClearBtn.disabled = !poiSearchInput.value;
     searchUpdatePending = true;
     debouncedUpdateVisibleMarkersAndSearch();
 });
@@ -9283,8 +9627,11 @@ poiSearchInput.addEventListener('keydown', (event) => {
         event.preventDefault();
         debouncedUpdateVisibleMarkersAndSearch.cancel();
         searchUpdatePending = false;
-        closeSearchResults();
-        poiSearchInput.blur();
+        event.stopPropagation();
+        if (filtersPanelVisible) toggleFilterPanel();
+        else if (searchResultsContainer.style.display === 'block') closeSearchResults({ preserveScope: true });
+        else if (isMobileLayoutActive) closeMobileSheet({ restoreFocus: true });
+        else mapElement.focus({ preventScroll: true });
     }
 });
 poiSearchInput.addEventListener('click', (e) => e.stopPropagation());
@@ -9311,9 +9658,6 @@ if (searchScopeAtlasBtn) {
             poiSearchInput.focus();
         }
     });
-}
-if (activeFiltersContainer) {
-    activeFiltersContainer.addEventListener('click', (e) => e.stopPropagation());
 }
 
 // --- Update line visibility based on filters ---
@@ -9387,10 +9731,8 @@ poiFilterContainer.addEventListener('change', (e) => {
     // Update parent and master toggles' indeterminate states
     updateToggleAllCheckboxState();
 
-    // Trigger visibility updates
-    if (target.classList.contains('poi-filter-checkbox') || target.id === 'filter-toggle-all') {
-        updateVisibleMarkersAndSearch();
-    }
+    // Region and line filters also change which search results can be selected.
+    updateVisibleMarkersAndSearch();
     if (target.classList.contains('region-type-filter') || target.classList.contains('region-group-filter') || target.id === 'filter-toggle-all') {
         updateVisibleRegions();
     }
@@ -9445,9 +9787,10 @@ function toggleMeasurementTool() {
         multiPointVertexMarkers = [];
         if (multiPointPolyline) map.removeLayer(multiPointPolyline);
         multiPointPolyline = null;
-        if (multiPointTotalTooltip) map.removeLayer(multiPointTotalTooltip);
-        multiPointTotalTooltip = null;
         measurementControls.hidden = false;
+        measurementUndoBtn.hidden = measurementFinishBtn.hidden = false;
+        measurementCancel.textContent = 'Cancel';
+        updateMeasurementTooltips();
         syncMeasurementActions();
         if (filtersPanelVisible) toggleFilterPanel();
         mapElement.setAttribute('aria-describedby', 'measurement-instructions');
@@ -9550,99 +9893,38 @@ function handleMultiPointMouseMove(e) {
         ? `${((pixelDistance / scalePx) * scaleKm).toFixed(2)} km`
         : `${pixelDistance.toFixed(0)} px`;
 
-    const tooltip = temporaryMouseMoveTooltip || (temporaryMouseMoveTooltip = L.tooltip({
-        permanent: true,
-        direction: 'top',
-        className: 'measure-tooltip',
-        offset: L.point(0, -10)
-    }));
-    tooltip.setLatLng(currentMousePos).setContent(`Segment: ${segmentDistanceString}`).addTo(map);
+    const label = `Segment · ${segmentDistanceString}`;
+    if (measureSegment.textContent !== label) measureSegment.textContent = label;
 }
 
+// Keep both readings outside the map drawing so they cannot obscure one another.
 function updateMeasurementTooltips() {
-    // Ensure the function doesn't run if not measuring or no path exists
-    if (!currentlyLoadedMapId || multiPointPath.length < 1) {
-        // Clean up any leftover tooltip if the path becomes empty
-        if (multiPointTotalTooltip) {
-            map.removeLayer(multiPointTotalTooltip);
-            multiPointTotalTooltip = null;
-        }
-        return;
-    }
+    const count = multiPointPath.length;
+    const verb = isMobileLayoutActive ? 'Tap' : 'Click';
+    measurementHint.textContent = isMeasuringMultiPoint
+        ? `${verb} the ${count ? 'next' : 'first'} point.${isMobileLayoutActive ? '' : ' Space adds the map center.'}`
+        : '';
+    measureSegment.textContent = '';
+    measureTotal.textContent = '';
+    measurePace.hidden = true;
+    if (!currentlyLoadedMapId || count < 2) return;
 
-    // Get map scale information
-    const currentMapInfo = getMapRuntimeData(currentlyLoadedMapId);
-    const scalePx = currentMapInfo?.scalePixels;
-    // Assuming scaleKilometers in JSON truly represents kilometers for this calculation
-    const scaleKmValue = currentMapInfo?.scaleKilometers;
-    // Use 'km' as the unit name if scaleUnitName is not set or is generic,
-    // but prefer scaleUnitName if it's specific (e.g. "miles" and you adjusted paces accordingly)
-    const scaleUnitName = (currentMapInfo?.scaleUnitName && currentMapInfo.scaleUnitName !== 'units') ? currentMapInfo.scaleUnitName : 'km';
-
-    const hasValidScale = typeof scalePx === 'number' && scalePx > 0 &&
-        typeof scaleKmValue === 'number' && scaleKmValue > 0;
-
-    // Calculate total pixel distance
-    let totalPixelDistance = cachedMultiPointPixelDistance;
-
-    // --- Build the Tooltip Content String ---
-    let tooltipContent = '';
-    let displayDistanceString = '';
-
-    if (hasValidScale) {
-        // Calculate distance in kilometers (or the unit defined by scaleKmValue)
-        const totalDistanceInKm = (totalPixelDistance / scalePx) * scaleKmValue;
-        lastMeasuredDistanceKm = totalDistanceInKm;
-        displayDistanceString = `${totalDistanceInKm.toFixed(2)} ${scaleUnitName}`;
-
-        // --- Updated Pace Values in Kilometers per Day ---
-        const fastPaceKmPerDay = 48.28;
-        const normalPaceKmPerDay = 38.62;
-        const slowPaceKmPerDay = 28.97;
-        // ---
-
-        // Calculate days for each pace
-        const daysFastPace = (totalDistanceInKm / fastPaceKmPerDay).toFixed(1);
-        const daysNormalPace = (totalDistanceInKm / normalPaceKmPerDay).toFixed(1);
-        const daysSlowPace = (totalDistanceInKm / slowPaceKmPerDay).toFixed(1);
-
-        // Construct the multi-line tooltip content
-        tooltipContent = `Total ≈ ${displayDistanceString}<br>Fast ≈ ${daysFastPace} Day(s)<br>Normal ≈ ${daysNormalPace} Day(s)<br>Slow ≈ ${daysSlowPace} Day(s)`;
-
-    } else {
-        // Scale is unknown or distance is zero
-        if (totalPixelDistance > 0) {
-            displayDistanceString = `${totalPixelDistance.toFixed(0)} pixels (Scale unknown)`;
-            tooltipContent = `Total: ${displayDistanceString}<br>Days at Fast Pace: N/A<br>Days at Normal Pace: N/A<br>Days at Slow Pace: N/A`;
-        } else if (multiPointPath.length === 1) {
-            displayDistanceString = "Start point";
-            tooltipContent = displayDistanceString; // Only show "Start point"
-        } else {
-            displayDistanceString = "0 pixels";
-            tooltipContent = `Total: ${displayDistanceString}<br>Days at Fast Pace: N/A<br>Days at Normal Pace: N/A<br>Days at Slow Pace: N/A`;
-        }
-    }
-    // --- Tooltip Content String is now built ---
-
-    // Remove the previous total tooltip (if it exists)
-    if (multiPointTotalTooltip) {
-        map.removeLayer(multiPointTotalTooltip);
-    }
-
-    // Create and add the new total tooltip using the constructed content
-    if (multiPointPath.length > 0) {
-        multiPointTotalTooltip = L.tooltip({
-            permanent: true,
-            direction: 'right',
-            className: 'measure-tooltip',
-            offset: L.point(10, 0) // Position offset from the point
-        })
-            .setLatLng(multiPointPath[multiPointPath.length - 1]) // Position at the last point
-            .setContent(tooltipContent) // Use the full tooltipContent string
-            .addTo(map);
-    } else {
-        multiPointTotalTooltip = null; // Ensure it's null if path is empty
-    }
+    const { scalePixels, scaleKilometers, scaleUnitName } = getMapRuntimeData(currentlyLoadedMapId) || {};
+    const scaled = scalePixels > 0 && scaleKilometers > 0;
+    const factor = scaled ? scaleKilometers / scalePixels : 1;
+    const unit = scaled ? (scaleUnitName && scaleUnitName !== 'units' ? scaleUnitName : 'km') : 'px';
+    const format = value => `${value.toFixed(value < 10 ? 2 : value < 100 ? 1 : 0)} ${unit}`;
+    const distance = cachedMultiPointPixelDistance * factor;
+    const segment = map.distance(multiPointPath[count - 2], multiPointPath[count - 1]) * factor;
+    measureSegment.textContent = `Segment · ${format(segment)}`;
+    measureTotal.textContent = `Total ≈ ${format(distance)}${scaled ? '' : ' (scale unknown)'}`;
+    if (!scaled || unit !== 'km') return;
+    lastMeasuredDistanceKm = distance;
+    measurePace.hidden = false;
+    measurePace.querySelector('p').textContent = [48.28, 38.62, 28.97].map(speed => {
+        const days = Number((distance / speed).toFixed(1));
+        return `${Math.round(speed)} km/day → ${days || '<0.1'} ${days === 1 ? 'day' : 'days'}`;
+    }).join(' · ');
 }
 
 function finalizeMultiPointMeasure(makePermanent = true) {
@@ -9666,48 +9948,27 @@ function finalizeMultiPointMeasure(makePermanent = true) {
         const trigger = isMobileLayoutActive ? mobileToolsLauncherBtn : measureToolBtn;
         trigger?.focus({ preventScroll: true });
     }
-    measurementControls.hidden = true;
+    const finished = makePermanent && multiPointPath.length >= 2;
+    measurementControls.hidden = !finished;
+    measurePace.open = false;
+    if (finished) {
+        measurementUndoBtn.hidden = measurementFinishBtn.hidden = true;
+        measurementCancel.textContent = 'Clear measurement';
+        updateMeasurementTooltips();
+    }
     mapElement.removeAttribute('aria-describedby');
 
     if (temporaryMouseMoveLine) {
         measurementLayerGroup.removeLayer(temporaryMouseMoveLine);
         temporaryMouseMoveLine = null;
     }
-    if (temporaryMouseMoveTooltip) {
-        map.removeLayer(temporaryMouseMoveTooltip);
-        temporaryMouseMoveTooltip = null;
-    }
-
-    if (!makePermanent || multiPointPath.length < 2) {
+    if (!finished) {
         measurementLayerGroup.clearLayers();
         if (multiPointPolyline) map.removeLayer(multiPointPolyline);
         multiPointPolyline = null;
-        if (multiPointTotalTooltip) map.removeLayer(multiPointTotalTooltip);
-        multiPointTotalTooltip = null;
         multiPointPath = [];
         cachedMultiPointPixelDistance = 0;
         multiPointVertexMarkers = [];
-    } else {
-        // Path and markers are already on measurementLayerGroup.
-        // Make the total tooltip permanent on the polyline itself.
-        if (multiPointPolyline && multiPointTotalTooltip) {
-            // The multiPointTotalTooltip already has the full content
-            // from the last call to updateMeasurementTooltips.
-            // We just need to re-bind it or ensure it stays.
-            // For simplicity, let's ensure it uses the latest content if it was removed and re-added.
-            const finalContent = multiPointTotalTooltip.getContent(); // Get the already formatted content
-            map.removeLayer(multiPointTotalTooltip); // Remove the one that was following the mouse
-
-            multiPointPolyline.bindTooltip(finalContent, { // Use the captured finalContent
-                permanent: true,
-                direction: 'center',
-                className: 'measure-tooltip',
-                sticky: true // Make it sticky to the line
-            }).openTooltip();
-            // Ensure the individual vertex markers are cleared if they are not desired permanently
-            multiPointVertexMarkers.forEach(marker => measurementLayerGroup.removeLayer(marker));
-            multiPointVertexMarkers = [];
-        }
     }
 }
 
@@ -9737,9 +9998,7 @@ function undoMeasurementPoint() {
     measurementLayerGroup.removeLayer(multiPointVertexMarkers.pop());
     if (multiPointPolyline) multiPointPolyline.setLatLngs(multiPointPath);
     if (temporaryMouseMoveLine) measurementLayerGroup.removeLayer(temporaryMouseMoveLine);
-    if (temporaryMouseMoveTooltip) map.removeLayer(temporaryMouseMoveTooltip);
     temporaryMouseMoveLine = null;
-    temporaryMouseMoveTooltip = null;
     updateMeasurementTooltips();
     syncMeasurementActions();
 }
@@ -9748,7 +10007,7 @@ measurementUndoBtn.addEventListener('click', () => {
     mapElement.focus({ preventScroll: true });
     undoMeasurementPoint();
 });
-document.getElementById('measurement-cancel').addEventListener('click', () => finalizeMultiPointMeasure(false));
+measurementCancel.addEventListener('click', () => finalizeMultiPointMeasure(false));
 measurementFinishBtn.addEventListener('click', () => finalizeMultiPointMeasure());
 
 measureToolBtn.addEventListener('click', (e) => {
@@ -9973,7 +10232,7 @@ function setupKeyboardAndModalLogic() {
     }
 
     function handleSearchShortcut(e) {
-        if ((e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f'))) {
+        if (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f')) {
             if (searchControlContainer && searchControlContainer.style.display !== 'none' && poiSearchInput) {
                 if (featureDetailSheetOpen) {
                     closeFeatureDetailSheet({ restoreFocus: false });
@@ -10033,11 +10292,11 @@ function setupKeyboardAndModalLogic() {
 
     document.addEventListener('keydown', function (e) {
         if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
-        const isMapFindShortcut = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f';
+        const isMapFindShortcut = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && mapElement.contains(e.target);
         if ((e.ctrlKey || e.metaKey || e.altKey) && !isMapFindShortcut) return;
         if (handleEscapeShortcut(e)) return;
         if (mapChooserElement && !mapChooserElement.hidden) return;
-        if (featureDetailSheetExpanded) return;
+        if (isMobileLayoutActive && (featureDetailSheetOpen || isMobileSurfaceMode(MOBILE_SURFACE_MODE_ATLAS))) return;
         if (handleHelpShortcut(e)) return;
 
         // For other shortcuts, don't act if an input is focused or help modal is open
@@ -10102,7 +10361,7 @@ async function loadMapData() {
         setMapChooserVisible(false);
         // The preview's progress-only overlay hides the message and ignores clicks.
         document.documentElement.classList.remove('bootstrap-map-preview-loading');
-        const message = getConfigValue('copy.loading.mapIndexError', 'Error loading map index. Check your connection and press Retry.');
+        const message = getConfigValue('copy.loading.mapIndexError', 'We couldn’t load the map list. Check your connection and press Retry.');
         if (loadingIndicator) {
             loadingIndicator.style.display = 'flex';
             setLoadingMessage(message, { showProgress: false, showRetry: true });
@@ -10120,9 +10379,6 @@ async function loadMapData() {
 
 function applyEmbeddedViewOverrides() {
     if (!isEmbeddedView) return;
-
-    const wipPopup = document.getElementById('wip-popup');
-    if (wipPopup) wipPopup.style.display = 'none';
 
     const bottomLinkBar = document.getElementById('bottom-link-bar');
     if (bottomLinkBar) bottomLinkBar.style.display = 'none';
@@ -10142,14 +10398,6 @@ function applyEmbeddedViewOverrides() {
     // Force sidebar to be collapsed initially
     setSidebarState('c', false);
 
-    if (window.innerWidth <= 600) { // Or your preferred mobile breakpoint
-        const wipPopup = document.getElementById('wip-popup');
-        if (wipPopup) {
-            setTimeout(() => {
-                wipPopup.classList.add('fade-out');
-            }, 7000); // 7 seconds delay
-        }
-    }
 }
 
 function hideInitialControls() {
@@ -10337,6 +10585,9 @@ function initializeApp() {
         markersVisible = true; // Default to visible
         regionsVisible = true;
         loadMap(mapIdToLoad, false); // Load map, don't update hash yet
+        if (initialMapIdFromHash && mapIdToLoad !== initialMapIdFromHash) {
+            showMapNotice(`That map is unavailable. Showing ${mapToLoadData.name}.`);
+        }
     } else {
         handleNoMapFallback(effectiveSidebarState);
         return; // Stop initialization

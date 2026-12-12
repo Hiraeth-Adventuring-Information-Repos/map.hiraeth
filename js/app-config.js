@@ -19,7 +19,7 @@
 
     function getDefaultAssetsConfig() {
         return {
-                version: '0.1.98',
+                version: '0.1.100',
                 stylesheets: [
                     'css/leaflet.css',
                     'css/style.css',
@@ -245,7 +245,7 @@
     function getDefaultPerformanceConfig() {
         return {
                 lowQualityMode: false,
-                mobileBreakpoint: 768,
+                mobileBreakpoint: 900,
                 starCount: 450,
                 starFps: 30,
                 tileAssetRoot: 'tile',
@@ -351,10 +351,10 @@
                     ]
                 },
                 labels: {
-                    filterHeading: 'Map Layers',
-                    showAll: 'Show All / Hide All',
-                    atlasSearchScope: 'Atlas',
-                    mapSearchScope: 'This Map'
+                    filterHeading: 'Layers',
+                    showAll: 'All categories',
+                    atlasSearchScope: 'All maps',
+                    mapSearchScope: 'This map'
                 },
                 defaultRegionStyle: {
                     color: '#3388ff',
@@ -371,13 +371,13 @@
     function getDefaultCopyConfig() {
         return {
                 sidebarTitle: 'Atlas',
-                themeLabel: 'Theme',
+                themeLabel: 'Dark theme',
                 loading: {
                     mapData: 'Loading Map Data...',
                     mapIndex: 'Loading map index...',
                     processing: 'Processing map data...',
                     retry: 'Retry',
-                    mapIndexError: 'Error loading map index. Check your connection and press Retry.',
+                    mapIndexError: 'We couldn’t load the map list. Check your connection and press Retry.',
                     noMaps: 'No maps available.'
                 },
                 onboarding: {
@@ -407,7 +407,7 @@
                         {
                             id: 'guide',
                             label: "Traveler's Guide",
-                            html: '<div class="guide-grid"><div class="guide-section"><h3>Navigation & Interaction</h3><p>Move freely through the map by clicking and dragging. Use your mouse wheel or trackpad to zoom in for detail or out for an overview.</p><ul><li><strong>Single Click:</strong> Identify a location or select a point for measurement.</li><li><strong>Double Click:</strong> Lock the coordinate display to a specific point.</li><li><strong>Click Links:</strong> Shareable links to specific locations can be shared or copied from popups.</li></ul><h3>Toolbar Controls</h3><ul><li><strong>Sidebar:</strong> Toggle the map list on the left.</li><li><strong>Markers:</strong> Show or hide all map markers and regions.</li><li><strong>Filters:</strong> Toggle specific categories of locations.</li><li><strong>Ruler:</strong> Measure a path with multiple points.</li><li><strong>Sound:</strong> Toggle ambient background audio.</li></ul></div><div class="guide-section"><h3>Keyboard Shortcuts</h3><p>Master these keys to navigate the realm swiftly.</p><div class="shortcut-grid"><kbd>+</kbd> <span class="shortcut-desc">Zoom In</span><kbd>-</kbd> <span class="shortcut-desc">Zoom Out</span><kbd>S</kbd> <span class="shortcut-desc">Toggle Sidebar</span><kbd>T</kbd> <span class="shortcut-desc">Toggle Theme</span><kbd>M</kbd> <span class="shortcut-desc">Measurement Tool</span><kbd>H</kbd> <span class="shortcut-desc">Toggle Markers</span><kbd>F</kbd> <span class="shortcut-desc">Toggle Filters</span><kbd>/</kbd> <span class="shortcut-desc">Search</span><kbd>?</kbd> <span class="shortcut-desc">Help</span><kbd>Esc</kbd> <span class="shortcut-desc">Close / Cancel</span></div></div></div>'
+                            html: '<div class="guide-grid"><div class="guide-section"><h3>Explore Hiraeth</h3><p>Drag to move. Pinch or use the zoom buttons for detail. Choose Fit map to see the whole map again.</p><ul><li>Open Atlas to find maps and older editions. Gallery shows previews. Press Escape or use the return button to go back.</li><li>Select a pin for a place or a shaded area for a region. Tap overlapping pins to spread them apart, then choose a name. Tap elsewhere to close.</li><li>Search the current map or select All maps. Filters can narrow places by type. Clear removes your search. Reset layers restores hidden categories.</li></ul><h3>Map tools</h3><p>On phones, open Tools for distance, coordinates and sharing. Pin center freezes the coordinates until you resume. Double-click zooms.</p><p>Choose Details for the full story. On desktop, dock it to the right. On phones, Back to map returns to the same pin and zoom.</p></div><div class="guide-section"><h3>Keyboard Shortcuts</h3><p>Master these keys to navigate the realm swiftly.</p><div class="shortcut-grid"><kbd>+</kbd> <span class="shortcut-desc">Zoom In</span><kbd>-</kbd> <span class="shortcut-desc">Zoom Out</span><kbd>S</kbd> <span class="shortcut-desc">Toggle Sidebar</span><kbd>T</kbd> <span class="shortcut-desc">Toggle Theme</span><kbd>M</kbd> <span class="shortcut-desc">Measurement Tool</span><kbd>H</kbd> <span class="shortcut-desc">Toggle Markers</span><kbd>F</kbd> <span class="shortcut-desc">Toggle Filters</span><kbd>/</kbd> <span class="shortcut-desc">Search</span><kbd>?</kbd> <span class="shortcut-desc">Help</span><kbd>Esc</kbd> <span class="shortcut-desc">Close / Cancel</span></div></div></div>'
                         },
                         {
                             id: 'lore',
@@ -797,7 +797,7 @@
     function hydrateStaticDom(documentRef = root.document) {
         if (!documentRef) return;
         setText(documentRef, '.atlas-sidebar-heading h1', get('copy.sidebarTitle'));
-        setText(documentRef, '.theme-switch-wrapper span', get('copy.themeLabel'));
+        setText(documentRef, '.theme-switch-wrapper > label:last-child', get('copy.themeLabel'));
         setText(documentRef, '#loading-indicator .loading-text', get('copy.loading.mapData'));
         setText(documentRef, '#loading-retry-btn', get('copy.loading.retry'));
         setText(documentRef, '#onboarding-coachmark p', get('copy.onboarding.text'));
@@ -810,18 +810,6 @@
         setText(documentRef, 'label[for="filter-toggle-all"]', get('taxonomy.labels.showAll'));
         hydrateBottomLinks(documentRef);
         hydrateHelpModal(documentRef);
-
-        const wipPopup = documentRef.getElementById('wip-popup');
-        const notices = get('copy.wipNotice', []);
-        if (wipPopup && Array.isArray(notices)) {
-            wipPopup.innerHTML = '';
-            notices.forEach((line) => {
-                const p = documentRef.createElement('p');
-                p.textContent = String(line);
-                wipPopup.appendChild(p);
-            });
-            wipPopup.hidden = !get('features.wipNotice', true);
-        }
 
         const lightSource = documentRef.querySelector('#light-ambient source');
         const darkSource = documentRef.querySelector('#dark-ambient source');

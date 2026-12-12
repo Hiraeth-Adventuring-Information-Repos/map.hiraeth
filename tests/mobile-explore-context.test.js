@@ -26,6 +26,8 @@ global.SEARCH_SCOPE_MAP = 'map';
 global.SEARCH_SCOPE_ATLAS = 'atlas';
 global.currentSearchScope = global.SEARCH_SCOPE_MAP;
 global.isMobileLayoutActive = false;
+global.poiSearchInput = {};
+global.currentMapData = { name: 'Fair' };
 global.searchScopeAtlasBtn = {
     pressed: null,
     setAttribute(name, value) {

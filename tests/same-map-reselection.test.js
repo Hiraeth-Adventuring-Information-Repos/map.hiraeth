@@ -23,6 +23,7 @@ function createHarness({ loaded = true, search = '', hash = '#a-c', getDefinitio
         return { handlers: {}, on(type, callback) { this.handlers[type] = callback; }, addTo() { return this; } };
     }
     const context = {
+        rememberMapEntry() {},
         URL, URLSearchParams, performance: { now: () => 1 }, console: { warn() {}, error() {} }, alert() {},
         mapData: Object.values(entries), currentlyLoadedMapId: loaded ? 'a' : null,
         currentImageLayer: loaded ? layer() : null, currentMapPreviewLayer: null,

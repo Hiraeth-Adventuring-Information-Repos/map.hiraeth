@@ -18,6 +18,8 @@ global.SEARCH_SCOPE_ATLAS = 'atlas';
 global.SEARCH_SCOPE_MAP = 'map';
 
 global.currentSearchScope = null;
+global.poiSearchInput = {};
+global.currentMapData = { name: 'Fair' };
 global.searchScopeAtlasBtn = null;
 
 // Mock resolveSearchScope

@@ -19,9 +19,9 @@ const requiredPagesFiles = [
     'tile/manifest.json'
 ];
 const optimizedAssetBudgets = {
-    // Allow for keyboard measurement, viewport fitting and atlas search navigation.
-    appBytes: 241 * 1024,
-    styleBytes: 109 * 1024,
+    // Include responsive Atlas navigation, gallery history, layer controls and popup placement.
+    appBytes: 250 * 1024,
+    styleBytes: 114 * 1024,
     atlasShellBytes: 32 * 1024
 };
 

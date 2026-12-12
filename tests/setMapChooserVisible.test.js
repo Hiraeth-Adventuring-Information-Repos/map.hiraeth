@@ -15,6 +15,8 @@ if (start === -1 || end === -1 || end <= start) {
 
 const snippet = appSource.slice(start, end);
 
+const document = {}, container = {}, history = { state: null };
+let currentMapData = null;
 let mapChooserElement = null;
 let bodyElement = null;
 let mapChooserCloseBtn = null;
@@ -68,6 +70,7 @@ mapChooserCloseBtn = {
 
 setMapChooserVisible(true);
 
+assert.equal(container.inert, true);
 assert.equal(mapChooserElement.hidden, false, 'map chooser should be shown');
 assert.equal(mapChooserElement.attributes['aria-hidden'], 'false', 'map chooser should be exposed to assistive tech');
 assert.equal(mapChooserElement.classList.contains('visible'), true, 'map chooser should have visible class');
@@ -86,6 +89,7 @@ assert.deepEqual(
 
 setMapChooserVisible(false);
 
+assert.equal(container.inert, false);
 assert.equal(mapChooserElement.hidden, true, 'map chooser should be hidden');
 assert.equal(mapChooserElement.attributes['aria-hidden'], 'true', 'map chooser should be hidden from assistive tech');
 assert.equal(mapChooserElement.classList.contains('visible'), false, 'map chooser should remove visible class');

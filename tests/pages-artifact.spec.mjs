@@ -17,6 +17,315 @@ test.describe('built routing payloads', () => {
     });
     test.afterAll(async () => { if (builtServer) await new Promise(resolve => builtServer.close(resolve)); });
 
+    test.describe('Atlas navigation and map tools', () => {
+        test.use({ reducedMotion: 'reduce' });
+        async function open(page, target = '#main_continent-s=o') {
+            await page.goto(`${builtBase}/index.html${target}`);
+            await page.waitForFunction(() => typeof currentImageLayer !== 'undefined' && currentImageLayer && currentlyLoadedMapId);
+            await expect(page.locator('#loading-indicator')).toBeHidden();
+        }
+
+        async function expectReachable(control) {
+            await expect(control).toBeVisible();
+            await expect.poll(() => control.evaluate(el => {
+                const { x, y, width, height } = el.getBoundingClientRect();
+                return [0.15, 0.5, 0.85].every(fraction =>
+                    el.contains(document.elementFromPoint(x + width * fraction, y + height / 2)));
+            })).toBe(true);
+        }
+
+        test('a collapsed branch keeps its path and reopening the Atlas restores keyboard focus', async ({ page }) => {
+            await open(page, '#castgate-s=o');
+            const row = page.locator('#map-list .active .folder-main-action');
+            await page.locator('[data-disclosure="Fair"]').click();
+            await expect(row).toBeHidden();
+            await expect(page.locator('#atlas-path')).toHaveText('Fair › IceBeach › Castgate');
+            await page.locator('#atlas-path').click();
+            await expect(row).toBeFocused();
+            const toggle = page.locator('#toggle-sidebar-btn');
+            await toggle.click();
+            await expect(toggle).toHaveAccessibleName('Expand Maps sidebar');
+            await expect.poll(() => toggle.evaluate(el => {
+                const icon = el.querySelector('.ui-icon').getBoundingClientRect();
+                const button = el.getBoundingClientRect();
+                return icon.left > button.x + button.width / 2;
+            })).toBe(true);
+            await toggle.press('Enter');
+            await expect(row).toBeFocused();
+            await page.locator('#atlas-find').fill('2025');
+            await expect(page.locator('#map-list [data-map-id]:visible')).toHaveCount(1);
+            await page.locator('#atlas-find').fill('');
+            await expect(row).toBeVisible();
+        });
+
+        test('Gallery preserves zoom through resize and history restores each map viewport', async ({ page }) => {
+            await open(page);
+            const view = () => page.evaluate(() => [map.getCenter().lat, map.getCenter().lng, map.getZoom()]);
+            await page.evaluate(() => map.setView([2000, 4444], -1, { animate: false }));
+            await page.locator('#sidebar-back-to-chooser').click();
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#sidebar-back-to-chooser')).toBeFocused();
+            await expect.poll(view).toEqual([2000, 4444, -1]);
+            expect((await page.locator('#sidebar').boundingBox()).width).toBe(286);
+            await page.locator('#map-list [data-map-id="IceBeach"] .folder-main-action').click();
+            await expect(page).toHaveTitle(/IceBeach/);
+            await expect(page.locator('#loading-indicator')).toBeHidden();
+            await page.goBack();
+            await expect(page).toHaveTitle(/Fair/);
+            await expect.poll(view).toEqual([2000, 4444, -1]);
+            await page.locator('#fit-map-btn').click();
+            await expect.poll(() => page.evaluate(() => map.getZoom() - currentOverviewZoom)).toBeCloseTo(0, 4);
+        });
+
+        test('returning to a deep archive card restores its branch, position and focus', async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.goto(`${builtBase}/index.html?gallery=true`);
+            await page.locator('.map-chooser-archive-summary').click();
+            const card = page.locator('.map-chooser-card[data-map-id="DEV-2025-08-Fair-Content"]');
+            await card.click();
+            await expect(page).toHaveTitle(/Fair Test Map/);
+            await page.locator('#mobile-sheet-launcher-btn').click();
+            await expect(page.locator('#map-list .active')).toBeInViewport({ ratio: 0.95 });
+            await page.locator('#mobile-atlas-close-btn').click();
+            await page.goBack();
+            await expect(card).toBeFocused();
+            await expect(card).toBeInViewport({ ratio: 0.94 });
+            await expectReachable(page.locator('#map-chooser-close-btn'));
+        });
+
+        test('the closest stacked pins can be selected and edge popups clear the controls', async ({ page }) => {
+            await page.setViewportSize({ width: 1366, height: 768 });
+            await open(page);
+            await page.evaluate(() => allMapMarkersByName.get('Port Orford').openPopup());
+            await expect.poll(() => page.evaluate(() => {
+                const popup = document.querySelector('.leaflet-popup').getBoundingClientRect();
+                return popup.left - document.querySelector('#map-controls-container').getBoundingClientRect().right;
+            })).toBeGreaterThan(0);
+            await page.locator('#fit-map-btn').click();
+            const pins = () => page.evaluate(() => allMapMarkers.map(marker => marker.getLatLng()));
+            const before = await pins();
+            const pair = await page.locator('img[alt="Delphi marker"]').boundingBox();
+            const spread = () => page.mouse.click(pair.x + pair.width / 2, pair.y + pair.height / 2);
+            const choices = page.locator('.pin-fan button');
+            await spread();
+            await expect(choices).toHaveText(['Mt. Primo', 'Delphi']);
+            await expect(page.locator('img[alt="Delphi marker"]')).toBeHidden();
+            await expect(page.locator('img[alt="Mt. Primo marker"]')).toBeHidden();
+            expect(await pins()).toEqual(before);
+            await page.keyboard.press('Escape');
+            await expect(choices).toHaveCount(0);
+            await expect(page.locator('.poi-custom-icon:focus')).toHaveCount(1);
+            await spread();
+            await expectReachable(choices.first());
+            await choices.first().click();
+            await expect(page.locator('.leaflet-popup h3')).toHaveText('Mt. Primo');
+            await expect(choices).toHaveCount(0);
+            expect(await pins()).toEqual(before);
+            await page.evaluate(() => allMapMarkersByName.get('Delphi').openPopup());
+            await expect(page.locator('.leaflet-popup h3')).toHaveText('Delphi');
+            await expect(page.locator('.pin-fan, .nearby-places')).toHaveCount(0);
+        });
+
+        test.describe('touch input', () => {
+            test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
+
+            test('a crowded city tap offers named pins, dismisses on pan and keeps each target usable', async ({ page }) => {
+                await open(page, '#The-Port-City-of-Stomion-s=c');
+                const point = await page.evaluate(() => {
+                    const icons = [...document.querySelectorAll('.poi-custom-icon')];
+                    return icons.map(icon => {
+                        const box = icon.getBoundingClientRect();
+                        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+                        const count = document.elementsFromPoint(x, y).filter(el => icons.includes(el)).length;
+                        return { x, y, count };
+                    }).sort((a, b) => b.count - a.count)[0];
+                });
+                expect(point.count).toBeGreaterThan(5);
+                const choices = page.locator('.pin-fan button');
+                await page.touchscreen.tap(point.x, point.y);
+                await expect(choices).toHaveCount(point.count);
+                for (const button of await choices.all()) await expectReachable(button);
+                for (const name of ["THE ARTISAN'S GUILD", "THE ARTISAN'S MARKET"]) {
+                    const label = choices.filter({ hasText: name }).locator('span');
+                    expect(await label.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+                }
+                await page.evaluate(() => map.panBy([0, 8], { animate: false }));
+                await expect(choices).toHaveCount(0);
+                await expect(page.locator('.poi-custom-icon[hidden]')).toHaveCount(0);
+                await page.touchscreen.tap(point.x, point.y - 8);
+                const last = choices.last();
+                const name = await last.textContent();
+                await last.tap();
+                await expect(page.locator('.leaflet-popup h3')).toHaveText(name);
+                await expect(choices).toHaveCount(0);
+            });
+        });
+
+        test('Clear preserves layers and scope, with explicit recovery for hidden matches', async ({ page }) => {
+            await open(page);
+            const search = page.locator('#poi-search-input');
+            await page.locator('#search-refine-filters-btn').click();
+            const settlements = page.locator('input[value="Settlements"]');
+            await settlements.uncheck();
+            await page.locator('#close-layers').click();
+            await search.fill('Port Orford');
+            await expect(page.locator('.hidden-match')).toContainText('Settlements');
+            await page.locator('#search-refine-clear-btn').click();
+            await expect(settlements).not.toBeChecked();
+            await search.fill('Port Orford');
+            await page.locator('.hidden-match').click();
+            await expect(settlements).toBeChecked();
+            await page.locator('#search-scope-atlas-btn').click();
+            await expect(page.locator('#search-scope-atlas-btn')).toHaveAttribute('aria-pressed', 'true');
+            await page.locator('#search-refine-clear-btn').click();
+            await expect(page.locator('#search-scope-atlas-btn')).toHaveAttribute('aria-pressed', 'true');
+            await search.fill('gora sirota');
+            await expect(page.locator('.search-result-label').first()).toHaveText('Gorá-Sirotá');
+            await search.press('Escape');
+            await expect(search).toBeFocused();
+            await search.press('Escape');
+            await expect(page.locator('#map')).toBeFocused();
+        });
+
+        test('the overview follows zoom until the visitor chooses its state', async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await open(page);
+            const toggle = page.locator('.leaflet-control-minimap-toggle-display');
+            await expect(toggle).toHaveText('Overview');
+            await expectReachable(toggle);
+            expect(await toggle.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+            await page.evaluate(() => map.zoomIn(1, { animate: false }));
+            await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+            await toggle.click();
+            await page.evaluate(() => map.zoomIn(1, { animate: false }));
+            await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+            await toggle.press('Enter');
+            await page.evaluate(() => fitWholeMap());
+            await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        });
+
+        test('a narrow desktop keeps the search controls reachable with both panels open', async ({ page }) => {
+            await page.setViewportSize({ width: 1100, height: 720 });
+            await open(page);
+            await expect(page.locator('.leaflet-control-minimap img').first()).toHaveCSS('visibility', 'hidden');
+            await page.evaluate(() => allMapMarkersByName.get('Port Orford').openPopup());
+            await page.locator('.popup-detail-expand').click();
+            await page.locator('#feature-detail-layout-btn').click();
+            await expect(page.locator('#feature-detail-sheet')).toHaveClass(/docked/);
+            await expectReachable(page.locator('#poi-search-input'));
+            await expectReachable(page.locator('#search-refine-filters-btn'));
+            await expectReachable(page.locator('#search-scope-atlas-btn'));
+        });
+
+        test('a deep-linked phone popup and Focus on map stay inside the usable area', async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 568 });
+            await open(page, '?poi=Stomion#main_continent-s=c');
+            const details = page.locator('.leaflet-popup .popup-detail-expand');
+            await expectReachable(details);
+            await expectReachable(page.locator('.leaflet-popup .share-btn'));
+            await expectReachable(page.locator('.leaflet-popup-close-button'));
+            await expectReachable(page.locator('.popup-map-jump a'));
+            await expect(page.locator('.pin-fan')).toHaveCount(0);
+            const view = () => page.evaluate(() => [map.getCenter().lat, map.getCenter().lng, map.getZoom()]);
+            const before = await view();
+            const reader = page.locator('#feature-detail-sheet');
+            await details.click();
+            await expect(reader).toHaveAttribute('aria-modal', 'true');
+            await expect(page.locator('#map-container')).toHaveJSProperty('inert', true);
+            expect(await reader.boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 568 });
+            await expect(page.locator('#feature-detail-layout-btn')).toBeHidden();
+            await page.getByRole('button', { name: 'Back to map' }).click();
+            await expect(details).toBeFocused();
+            await expect(page.locator('.leaflet-popup h3')).toHaveText('Stomion');
+            expect(await view()).toEqual(before);
+            await details.click();
+            await page.keyboard.press('Escape');
+            await expect(details).toBeFocused();
+            await details.click();
+            await page.locator('.sidebar-detail-focus-action').click();
+            await expect(page.locator('#feature-detail-sheet')).toBeHidden();
+            await expectReachable(details);
+        });
+
+        test('a long place name still leaves room for the actions on a short landscape screen', async ({ page }) => {
+            await page.setViewportSize({ width: 568, height: 320 });
+            await open(page, '#The-Port-City-of-Stomion-s=c');
+            await page.evaluate(() => allMapMarkersByName.get('Wolgari Trading Company Dock and House of Trade').openPopup());
+            await expectReachable(page.locator('.leaflet-popup .popup-detail-expand'));
+            await expectReachable(page.locator('.leaflet-popup .share-btn'));
+            expect(await page.locator('.leaflet-popup-content').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+        });
+
+        test('the Guide keeps its tabs and the full close button on narrow phones', async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 568 });
+            await open(page);
+            const close = page.locator('#close-about-modal-btn');
+            const tabs = page.locator('#about-modal .tab-btn');
+            await page.locator('#mobile-tools-launcher-btn').click();
+            await page.locator('#mobile-help-btn').click();
+            for (const width of [320, 360, 390]) {
+                await page.setViewportSize({ width, height: 568 });
+                await expectReachable(close);
+                const box = await close.boundingBox();
+                expect(box.x + box.width).toBeLessThanOrEqual(width);
+                for (const tab of await tabs.all()) {
+                    await expectReachable(tab);
+                    await tab.click();
+                    await expect(tab).toHaveClass(/active/);
+                    expect(await page.locator('.modal-body').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+                }
+            }
+            await close.click();
+            await expect(page.locator('#about-modal')).toBeHidden();
+        });
+
+        test('tablet and landscape keep the Atlas modal and the first search result reachable', async ({ page }) => {
+            await page.setViewportSize({ width: 769, height: 900 });
+            await open(page);
+            const atlas = page.locator('#mobile-sheet-launcher-btn');
+            await atlas.click();
+            await expect(page.locator('#map-container')).toHaveJSProperty('inert', true);
+            await page.locator('#theme-checkbox').press('Tab');
+            await expect(page.locator('#sidebar-back-to-chooser')).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(atlas).toBeFocused();
+            await page.setViewportSize({ width: 667, height: 375 });
+            await page.locator('#mobile-search-launcher-btn').click();
+            await page.locator('#poi-search-input').fill('gora');
+            await expectReachable(page.locator('.search-result-item').first());
+            await expectReachable(page.locator('#mobile-search-card-close-btn'));
+        });
+
+        test('phone coordinates can be pinned and a finished measurement can be cleared', async ({ page }) => {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await open(page);
+            const tools = page.locator('#mobile-tools-launcher-btn');
+            await page.evaluate(() => allMapMarkersByName.get('Port Orford').openPopup());
+            await tools.click();
+            await page.locator('#mobile-coords-btn').click();
+            await expectReachable(page.locator('#pin-coordinates'));
+            await page.locator('#pin-coordinates').click();
+            const value = page.locator('#coordinate-display > span');
+            const pinned = await value.textContent();
+            await page.evaluate(() => map.panBy([45, 35], { animate: false }));
+            await expect(value).toHaveText(pinned);
+            await page.locator('#pin-coordinates').click();
+            await expect(value).not.toHaveText(pinned);
+            await tools.click();
+            await page.locator('#mobile-measure-btn').click();
+            await page.evaluate(() => {
+                addMeasurementPoint(L.latLng(2000, 2222));
+                addMeasurementPoint(L.latLng(2400, 2840));
+            });
+            await page.locator('#measurement-finish').click();
+            await expect(page.locator('#measure-total')).toContainText('km');
+            await page.getByRole('button', { name: 'Clear measurement' }).click();
+            await expect(page.locator('#measurement-controls')).toBeHidden();
+            expect(await page.evaluate(() => measurementLayerGroup.getLayers().length)).toBe(0);
+        });
+    });
+
     test('one overview covers the narrow map and minimap until detail is needed', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         // The fixture sets no-store, so verify that all consumers use one versioned URL.
@@ -123,7 +432,7 @@ test.describe('built routing payloads', () => {
         releasePreview();
         await expect(page.locator('html')).toHaveClass(/bootstrap-map-preview-ready/);
         await expect(page.locator('#loading-indicator .loading-text')).toBeVisible();
-        await expect(retry).toHaveAccessibleDescription(/map index.*Retry/i);
+        await expect(retry).toHaveAccessibleDescription(/map list.*Retry/i);
         await expect(page.locator('#sidebar #map-list')).toBeAttached();
         await retry.click();
         await expect(retry).toBeFocused();
@@ -179,7 +488,7 @@ test.describe('built routing payloads', () => {
             await expect(close).toBeVisible();
             const route = await holdCitySwitch(page);
             await page.goBack();
-            await expect(close).toBeFocused();
+            await expect(page.locator(`.map-chooser-card[data-map-id="${fair}"]`)).toBeFocused();
             await expect(page.locator('#map-bootstrap-preview')).toHaveCount(0);
             await route.continue();
             await page.waitForFunction(id => !mapDefinitionPromiseCache.has(id), city);

@@ -2,17 +2,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 const indexSource = fs.readFileSync('index.html', 'utf8');
-const styleSource = fs.readFileSync('css/style.css', 'utf8');
-
-const mapContainerStart = indexSource.indexOf('<div id="map-container">');
-const noticeIndex = indexSource.indexOf('<div id="wip-popup" role="status">');
-const featureDetailIndex = indexSource.indexOf('<div id="feature-detail-backdrop"');
-
-assert.ok(mapContainerStart >= 0 && noticeIndex > mapContainerStart && noticeIndex < featureDetailIndex);
-assert.match(
-    styleSource,
-    /#wip-popup \{[\s\S]*position: absolute;[\s\S]*top: 12px;[\s\S]*left: 50%;[\s\S]*pointer-events: none;/
-);
-assert.match(styleSource, /animation: dismissWipNotice 260ms ease 6s forwards;/);
-
-console.log('WIP notice layout checks passed');
+const appSource = fs.readFileSync('js/app.js', 'utf8');
+assert.doesNotMatch(indexSource, /id="wip-popup"/);
+const info = appSource.slice(appSource.indexOf('function renderMapBlurbContent('), appSource.indexOf('function syncMobileMapMeta('));
+assert.match(info, /getConfigValue\('copy.wipNotice'/);
+assert.match(info, /getFeatureFlag\('wipNotice'/);
+assert.match(fs.readFileSync('js/app-config.js', 'utf8'), /Some markers, names, and boundaries may be inaccurate/);
+assert.match(info, /map-blurb-help-action/);

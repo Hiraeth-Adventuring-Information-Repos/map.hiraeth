@@ -41,7 +41,7 @@ assert.doesNotMatch(
     'Active descendant should not be assigned to the unfocused results container'
 );
 
-const renderStart = appSource.indexOf('function renderSearchResults(term, results) {');
+const renderStart = appSource.indexOf('function renderSearchResults(term, results, total = results.length) {');
 const renderEnd = appSource.indexOf('function sortSearchResults(results) {', renderStart);
 assert.notEqual(renderStart, -1, 'Could not locate renderSearchResults');
 assert.notEqual(renderEnd, -1, 'Could not locate sortSearchResults');

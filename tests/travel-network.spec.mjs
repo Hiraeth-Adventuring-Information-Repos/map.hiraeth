@@ -60,7 +60,7 @@ test('keyboard shortcuts preserve select input and browser commands', async ({ p
     await page.keyboard.press('s');
     expect(await sidebarState()).toBe(!before);
     for (const key of ['Control+f', 'Meta+f']) {
-        await page.evaluate(() => document.activeElement.blur());
+        await page.locator('#map').focus();
         await page.keyboard.press(key);
         await expect(page.locator('#poi-search-input')).toBeFocused();
     }
@@ -156,12 +156,12 @@ test('directions docks beside the canvas, restores the Atlas and becomes a mobil
         if (state === 'o') await expect(sidebar).toBeVisible();
     }
     await page.locator('#directions-btn').click();
-    await page.setViewportSize({ width: 900, height: 500 });
+    await page.setViewportSize({ width: 901, height: 500 });
     await expect.poll(async () => (await panel.boundingBox()).width).toBe(320);
     await page.locator('.travel-options > summary').click();
     await panel.evaluate(el => el.scrollTop = el.scrollHeight);
     await expect(page.getByRole('button', { name: 'Close directions', exact: true })).toBeInViewport();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(900);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(901);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => isMobileLayoutActive);
     const sheet = await panel.boundingBox(), canvas = await page.locator('#map').boundingBox();

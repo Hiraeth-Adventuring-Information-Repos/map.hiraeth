@@ -39,6 +39,7 @@ global.container = {
     }
 };
 global.searchRefineFiltersBtn = {
+    dataset: {},
     textContent: '',
     attrs: {},
     classes: new Set(),
@@ -100,6 +101,10 @@ assert.equal(global.searchRefineFiltersBtn.attrs['aria-pressed'], 'false');
 assert.equal(global.searchRefineFiltersBtn.attrs['aria-expanded'], 'false');
 assert.equal(global.poiFilterContainer.inert, true);
 assert.equal(global.poiFilterContainer.attrs['aria-hidden'], 'true');
+
+global.searchRefineFiltersBtn.dataset.label = 'Filters · 2';
+syncMobileFilterState();
+assert.equal(global.searchRefineFiltersBtn.textContent, 'Filters · 2');
 
 global.mobileFilterExpanded = true;
 global.filtersPanelVisible = true;

@@ -28,6 +28,8 @@ const renderSource = appSource.slice(renderStart, renderEnd);
 global.mapBlurbElement = {
     innerHTML: ''
 };
+global.getConfigValue = () => ['Map accuracy'];
+global.getFeatureFlag = () => true;
 global.isMobileLayoutActive = false;
 
 // We do not need currentlyLoadedMapId or getMapRuntimeData to be real since we pass mapInfo directly
@@ -46,8 +48,8 @@ renderMapBlurbContent({
 });
 
 assert.equal(
-    global.mapBlurbElement.innerHTML,
-    '<p>This is a <strong>safe</strong> blurb with <a href="#">a link</a>.</p>',
+    global.mapBlurbElement.innerHTML.includes('<p>This is a <strong>safe</strong> blurb with <a href="#">a link</a>.</p>'),
+    true,
     'Safe HTML should be preserved'
 );
 
@@ -92,8 +94,8 @@ renderMapBlurbContent({
 });
 
 assert.equal(
-    global.mapBlurbElement.innerHTML,
-    '&lt;p&gt;Dangerous &lt;img&gt;&lt;/p&gt;',
+    global.mapBlurbElement.innerHTML.includes('&lt;p&gt;Dangerous &lt;img&gt;&lt;/p&gt;'),
+    true,
     'Should escape HTML when DOMPurify is undefined'
 );
 

@@ -20,6 +20,7 @@ global.window = {
     }
 };
 
+global.rememberMapEntry = () => {};
 global.history = {
     pushState: () => {}
 };

@@ -9,6 +9,9 @@ const setupEndIdx = appJs.indexOf("async function loadMapData() {");
 const block = appJs.slice(setupIdx, setupEndIdx);
 
 // Mock the global environment to test the extracted functions
+global.mapElement = { contains: target => target === global.mapElement };
+global.isMobileSurfaceMode = () => false;
+global.MOBILE_SURFACE_MODE_ATLAS = 'atlas';
 global.document = {
     activeElement: { tagName: 'BODY', focus: () => {} }, // added focus
     addEventListener: () => {},
@@ -98,10 +101,8 @@ global.UX_STORAGE_KEYS = { onboardingSeen: 'seen' };
 global.relaySharedContext = () => {};
 global.hideShareRelayPrompt = () => {};
 global.featureDetailSheetOpen = false;
-global.featureDetailSheetExpanded = false;
 global.closeFeatureDetailSheet = () => {
     global.featureDetailSheetOpen = false;
-    global.featureDetailSheetExpanded = false;
     global.featureDetailsClosed = true;
 };
 global.featureDetailsClosed = false;
@@ -222,7 +223,7 @@ for (const key of ['m', 'M', 'f', 'F', '+', '=', '-', 's', 'S', 'h', 'H', 't', '
     assert.equal(evt.isPrevented(), false, `gallery should retain ${key}`);
 }
 for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
-    evt = createEvent('f', false, false, modifier);
+    evt = createEvent('f', false, false, { ...modifier, target: global.mapElement });
     addedListener(evt);
     assert.equal(galleryShortcutState(), galleryStateBefore, 'gallery must retain Ctrl/Cmd+F');
     assert.equal(evt.isPrevented(), false);
@@ -276,16 +277,15 @@ assert.ok(global.sidebarToggled);
 
 // Test / shortcut
 global.featureDetailSheetOpen = true;
-global.featureDetailSheetExpanded = false;
 evt = createEvent('/');
 addedListener(evt);
 assert.ok(evt.isPrevented());
 assert.ok(global.searchFocused);
 assert.ok(global.featureDetailsClosed);
 
-// Expanded details should consume Escape but block all other global shortcuts.
+// The phone reader should consume Escape but block all other global shortcuts.
 global.featureDetailSheetOpen = true;
-global.featureDetailSheetExpanded = true;
+global.isMobileLayoutActive = true;
 global.featureDetailsClosed = false;
 global.sidebarToggled = false;
 evt = createEvent('s');
@@ -301,9 +301,14 @@ addedListener(evt);
 assert.ok(evt.isPrevented());
 assert.ok(global.featureDetailsClosed);
 
-// Test Ctrl+F shortcut
+global.isMobileLayoutActive = false;
+
+// Browser Find remains available in the sidebar. The map keeps its shortcut.
+evt = createEvent('f', true, false, { target: global.sidebar });
+addedListener(evt);
+assert.equal(evt.isPrevented(), false);
 global.searchFocused = false;
-evt = createEvent('f', true, false);
+evt = createEvent('f', true, false, { target: global.mapElement });
 addedListener(evt);
 assert.ok(evt.isPrevented());
 assert.ok(global.searchFocused);
@@ -353,7 +358,7 @@ for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { altKey: true },
 }
 for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
     global.searchFocused = false;
-    evt = createEvent('f', false, false, modifier);
+    evt = createEvent('f', false, false, { ...modifier, target: global.mapElement });
     addedListener(evt);
     assert.equal(evt.isPrevented(), true);
     assert.equal(global.searchFocused, true, 'Ctrl/Cmd+F must still focus map search');

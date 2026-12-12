@@ -18,7 +18,6 @@ const featureDetailSource = [
 const dom = new JSDOM(`<!doctype html><body>
     <div class="container"></div>
     <div id="map" tabindex="-1"></div>
-    <div id="feature-detail-backdrop" hidden></div>
     <section id="feature-detail-sheet" hidden tabindex="-1">
         <button id="feature-detail-layout-btn"></button>
         <button id="feature-detail-close-btn"></button>
@@ -31,18 +30,19 @@ global.document = dom.window.document;
 global.HTMLElement = dom.window.HTMLElement;
 global.container = document.querySelector('.container');
 global.bodyElement = document.body;
+global.sidebarBackdrop = null;
 global.sidebar = document.createElement('aside');
 global.sidebar.className = '';
 global.mapContainerElement = document.createElement('main');
 global.mapElement = document.getElementById('map');
-global.featureDetailBackdrop = document.getElementById('feature-detail-backdrop');
+global.featureDetailCloseBtn = document.getElementById('feature-detail-close-btn');
+global.sidebarPoiPanel = document.createElement('section');
 global.featureDetailSheet = document.getElementById('feature-detail-sheet');
 global.featureDetailLayoutBtn = document.getElementById('feature-detail-layout-btn');
 global.searchControlContainer = null;
 global.selectedSidebarFeature = { name: 'Apsley' };
 global.selectedSidebarFeatureType = 'poi';
 global.featureDetailSheetOpen = false;
-global.featureDetailSheetExpanded = false;
 global.featureDetailSheetDocked = false;
 global.featureDetailDockedWidth = 380;
 global.atlasSidebarWidth = 286;
@@ -140,7 +140,6 @@ assert.equal(global.featureDetailSheetDocked, true);
 assert.equal(global.featureDetailSheet.classList.contains('docked'), true);
 assert.equal(global.featureDetailSheet.classList.contains('floating'), false);
 assert.equal(global.featureDetailSheet.getAttribute('aria-modal'), 'false');
-assert.equal(global.featureDetailBackdrop.hidden, true);
 assert.equal(global.featureDetailLayoutBtn.getAttribute('aria-pressed'), 'true');
 assert.equal(global.featureDetailLayoutBtn.getAttribute('aria-label'), 'Open as main panel');
 assert.equal(global.detailStorage.get('featureDetailMode'), 'docked');
@@ -149,12 +148,12 @@ syncFeatureDetailSearchVisibility();
 assert.equal(global.container.classList.contains('feature-detail-obscures-search'), false);
 
 global.isMobileLayoutActive = true;
-toggleFeatureDetailLayout();
-assert.equal(global.featureDetailSheetExpanded, true);
-assert.equal(global.featureDetailSheet.classList.contains('expanded'), true);
+syncFeatureDetailSheetState();
 assert.equal(global.featureDetailSheet.getAttribute('aria-modal'), 'true');
-assert.equal(global.featureDetailBackdrop.hidden, false);
-assert.equal(global.featureDetailLayoutBtn.getAttribute('aria-pressed'), 'true');
+assert.equal(global.featureDetailLayoutBtn.hidden, true);
+assert.equal(global.featureDetailCloseBtn.getAttribute('aria-label'), 'Back to map');
+toggleFeatureDetailLayout();
+assert.equal(global.featureDetailSheetDocked, true, 'mobile mode keeps the desktop preference');
 assert.equal(global.sidebar.inert, true);
 assert.equal(global.sidebar.getAttribute('aria-hidden'), 'true');
 assert.equal(global.mapContainerElement.inert, true);
@@ -178,16 +177,27 @@ trapFeatureDetailFocus({
     preventDefault() { tabPrevented = true; }
 });
 assert.equal(tabPrevented, true);
-assert.equal(document.activeElement, global.featureDetailLayoutBtn);
+assert.equal(document.activeElement, closeButton);
 
 closeFeatureDetailSheet({ restoreFocus: false });
 assert.equal(global.featureDetailSheetOpen, false);
 assert.equal(global.featureDetailSheet.hidden, true);
-assert.equal(global.featureDetailBackdrop.hidden, true);
 assert.equal(global.container.classList.contains('feature-detail-open'), false);
 assert.equal(global.sidebar.inert, true, 'closed mobile Atlas remains inert while its surface is not selected');
 assert.equal(global.sidebar.getAttribute('aria-hidden'), 'true');
 assert.equal(global.mapContainerElement.inert, false);
+
+// On phones, details cover the map without losing the selected popup.
+trigger.focus();
+openSelectedFeatureDetails();
+assert.equal(global.map.closeCount, 1, 'only desktop details close the popup');
+assert.equal(global.featureDetailSheet.getAttribute('aria-modal'), 'true');
+closeFeatureDetailSheet();
+assert.equal(document.activeElement, trigger);
+global.isMobileLayoutActive = false;
+syncFeatureDetailSheetState();
+assert.equal(global.featureDetailLayoutBtn.hidden, false);
+assert.equal(global.featureDetailCloseBtn.getAttribute('aria-label'), 'Close details');
 
 // Width values above the implicit ARIA maximum of 100 need explicit bounds.
 global.container.classList.add('sidebar-collapsed');

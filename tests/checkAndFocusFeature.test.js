@@ -21,6 +21,8 @@ const path = require('path');
     const endCheck = appJsContent.indexOf('// --- Map View URL State Management ---');
     const checkAndFocusFeatureStr = appJsContent.substring(startCheck, endCheck);
 
+    global.currentMapData = { name: 'Fair' };
+    global.showMapNotice = text => { global.mapNotice = text; };
     // Global mocks
     global.allMapMarkers = [];
     global.allMapMarkersById = new Map();

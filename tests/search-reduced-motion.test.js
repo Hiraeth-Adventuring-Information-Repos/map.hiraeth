@@ -33,7 +33,7 @@ function createNavigation(reducedMotion, zoom = -1) {
         },
         allMapMarkers: [marker], allMapRegions: [region], allMapLines: [line],
         currentMarkerGroup: { hasLayer: () => true }, currentRegionGroup: {}, currentRoadGroup: {},
-        markersVisible: true, filterToggleAllCheckbox: { checked: true, indeterminate: false },
+        isMobileLayoutActive: false, selectedPlaceType: '', markersVisible: true, filterToggleAllCheckbox: { checked: true, indeterminate: false },
         getPoiGroup: type => type, normalizeSearchValue: value => value,
         getFeatureSearchDetailText: () => '',
         checkPrimarySearchMatch: () => ({ matched: true, score: 1 }),

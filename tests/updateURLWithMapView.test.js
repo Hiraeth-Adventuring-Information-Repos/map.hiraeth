@@ -34,6 +34,7 @@ global.clearTimeout = (timeoutId) => {
 };
 
 let replaceStateCalls = 0;
+global.rememberMapEntry = () => {};
 global.history = {
     state: { mapId: 'icebeach' },
     replaceState: () => {

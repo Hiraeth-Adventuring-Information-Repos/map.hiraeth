@@ -36,7 +36,7 @@
         }
     </style>
     <script>
-        window.APP_ASSET_VERSION = "0.1.98";
+        window.APP_ASSET_VERSION = "0.1.100";
         window.__markAppStylesReady = function markAppStylesReady() {
             document.documentElement.classList.remove("app-booting");
             if (window.__APP_STYLE_READY_TIMEOUT__) {
@@ -136,7 +136,7 @@
     </script>
     <style>
         body.map-chooser-open .container {
-            display: none !important;
+            visibility: hidden;
         }
 
         html.bootstrap-map-preview-loading #loading-indicator.initial-loader {
@@ -180,21 +180,21 @@
         }
     </style>
 
-    <link rel="stylesheet" href="css/leaflet.css?v=0.1.98" data-app-stylesheet="true">
-    <link rel="stylesheet" href="css/style.css?v=0.1.98" data-app-stylesheet="true">
-    <link rel="stylesheet" href="css/stars.css?v=0.1.98" data-app-stylesheet="true">
-    <link rel="stylesheet" href="css/Control.MiniMap.min.css?v=0.1.98" data-app-stylesheet="true">
+    <link rel="stylesheet" href="css/leaflet.css?v=0.1.100" data-app-stylesheet="true">
+    <link rel="stylesheet" href="css/style.css?v=0.1.100" data-app-stylesheet="true">
+    <link rel="stylesheet" href="css/stars.css?v=0.1.100" data-app-stylesheet="true">
+    <link rel="stylesheet" href="css/Control.MiniMap.min.css?v=0.1.100" data-app-stylesheet="true">
     <script>window.__markAppStylesReady && window.__markAppStylesReady();</script>
-    <link rel="preload" href="js/libs/leaflet.js?v=0.1.98" as="script" data-app-preload="true">
-    <link rel="preload" href="js/libs/Control.MiniMap.min.js?v=0.1.98" as="script" data-app-preload="true">
-    <link rel="preload" href="js/libs/lucide.min.js?v=0.1.98" as="script" data-app-preload="true">
-    <link rel="preload" href="js/libs/purify.min.js?v=0.1.98" as="script" data-app-preload="true">
-    <link rel="preload" href="js/starfield.js?v=0.1.98" as="script" data-app-preload="true">
-    <link rel="preload" href="js/shared-utils.js?v=0.1.98" as="script" data-app-preload="true">
-    <link rel="preload" href="js/app.js?v=0.1.98" as="script" data-app-preload="true">
-    <link rel="preload" href="maps/atlas-index.json?v=0.1.98" as="fetch" type="application/json" crossorigin="anonymous" data-app-preload="true">
+    <link rel="preload" href="js/libs/leaflet.js?v=0.1.100" as="script" data-app-preload="true">
+    <link rel="preload" href="js/libs/Control.MiniMap.min.js?v=0.1.100" as="script" data-app-preload="true">
+    <link rel="preload" href="js/libs/lucide.min.js?v=0.1.100" as="script" data-app-preload="true">
+    <link rel="preload" href="js/libs/purify.min.js?v=0.1.100" as="script" data-app-preload="true">
+    <link rel="preload" href="js/starfield.js?v=0.1.100" as="script" data-app-preload="true">
+    <link rel="preload" href="js/shared-utils.js?v=0.1.100" as="script" data-app-preload="true">
+    <link rel="preload" href="js/app.js?v=0.1.100" as="script" data-app-preload="true">
+    <link rel="preload" href="maps/atlas-index.json?v=0.1.100" as="fetch" type="application/json" crossorigin="anonymous" data-app-preload="true">
 
-    <script src="js/app-config.js?v=0.1.98"></script>
+    <script src="js/app-config.js?v=0.1.100"></script>
     <script>
         window.APP_ASSET_VERSION = window.AppConfig ? window.AppConfig.get("assets.version", "0") : "0";
         window.THEME_STORAGE_KEYS = {
@@ -391,11 +391,13 @@
         <div class="map-chooser-inner">
             <header class="map-chooser-header">
                 <button id="map-chooser-close-btn" type="button" title="Return to map" aria-label="Return to map">
-                    <i class="ui-icon" data-lucide="x" aria-hidden="true"></i>
+                    <i class="ui-icon" data-lucide="x" aria-hidden="true"></i><span>Return to map</span>
                 </button>
-                <h1 id="map-chooser-title">MAP ATLAS</h1>
-                <p id="map-chooser-subtitle">MAPS OF HIRAETH</p>
+                <h1 id="map-chooser-title">Maps of Hiraeth</h1>
+                <input id="gallery-find" type="search" aria-label="Find a map or year" placeholder="Find a map or year">
             </header>
+            <p id="map-chooser-subtitle">Start with Fair for the world, choose a region for detail, or explore earlier editions in the Archive.</p>
+            <p id="gallery-empty" role="status" hidden>No maps found. Try a different name or year.</p>
             <div id="map-chooser-grid" class="map-chooser-grid" aria-live="polite" aria-atomic="true"></div>
         </div>
     </section>
@@ -412,8 +414,10 @@
     </script>
 
     <div class="container">
-        <div id="sidebar">
-            <div id="atlas-resize-handle" class="workspace-resize-handle workspace-resize-handle-right" role="separator" aria-label="Resize Atlas panel" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="420" aria-valuenow="286" tabindex="0"></div>
+        <a class="skip-link" id="skip-map-to-search" href="#poi-search-input" hidden>Skip to search</a>
+        <a class="skip-link" id="skip-to-map" href="#map">Skip to map</a>
+        <div id="sidebar" aria-labelledby="atlas-sidebar-title">
+            <div id="atlas-resize-handle" class="workspace-resize-handle workspace-resize-handle-right" role="separator" aria-label="Resize Atlas panel" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="420" aria-valuenow="286" title="Use arrow keys to resize · Home resets" tabindex="0"></div>
             <header class="atlas-sidebar-header">
                 <div class="atlas-sidebar-heading">
                     <span class="atlas-sidebar-kicker">Hiraeth</span>
@@ -421,28 +425,31 @@
                 </div>
                 <div class="atlas-sidebar-actions">
                     <button id="sidebar-back-to-chooser" class="atlas-header-action" type="button" title="Browse map gallery" aria-label="Browse map gallery">
-                        <i class="ui-icon" data-lucide="layout-grid" aria-hidden="true"></i>
+                        <i class="ui-icon" data-lucide="layout-grid" aria-hidden="true"></i> Gallery
                     </button>
                     <button id="mobile-atlas-close-btn" class="atlas-header-action" type="button" title="Close atlas" aria-label="Close atlas">
                         <i class="ui-icon" data-lucide="x" aria-hidden="true"></i>
                     </button>
                 </div>
             </header>
+            <button id="atlas-path" type="button" title="Reveal current map in the list" hidden></button>
+            <input id="atlas-find" type="search" aria-label="Find a map in the Atlas" placeholder="Find a map or year">
+            <p id="atlas-empty" role="status" hidden>No maps found</p>
             <section id="sidebar-map-panel" class="sidebar-map-panel" role="region" aria-labelledby="atlas-sidebar-title">
                 <ul id="map-list">
                 </ul>
             </section>
+            <button id="atlas-guide" type="button"><span id="atlas-hint"></span> <strong>Open Guide</strong></button>
             <div class="theme-switch-wrapper">
                 <label class="theme-switch" for="theme-checkbox">
                     <input type="checkbox" id="theme-checkbox" aria-label="Switch to dark theme" title="Switch to dark theme" />
                     <div class="slider round"></div>
                 </label>
-                <span>Theme</span>
+                <label for="theme-checkbox">Dark theme</label>
             </div>
         </div>
         <div id="map-container">
-            <a id="skip-map-to-search" href="#poi-search-input" hidden>Skip map to search</a>
-            <button id="toggle-sidebar-btn" title="Collapse Sidebar" aria-label="Collapse Sidebar" aria-expanded="true">
+            <button id="toggle-sidebar-btn" aria-controls="sidebar" aria-keyshortcuts="s" title="Collapse Maps sidebar" aria-label="Collapse Maps sidebar" aria-expanded="true">
                 <i class="ui-icon" data-lucide="chevron-left" aria-hidden="true"></i>
             </button>
             <div id="map" tabindex="0" aria-label="Interactive map">
@@ -453,17 +460,16 @@
             </div>
 
             <div id="measurement-controls" role="group" aria-label="Measure distance" hidden>
-                <p id="measurement-instructions">Click or tap the map to add points. With the map focused, pan with the arrow keys and press Space to add a point at the center. Enter finishes, Backspace undoes, and Esc cancels.</p>
+                <p id="measurement-instructions" class="sr-only">Click or tap the map to add points. With the map focused, pan with the arrow keys and press Space to add a point at the center. Enter finishes, Backspace undoes, and Esc cancels.</p>
+                <p id="measurement-hint"></p>
+                <p id="measure-segment"></p>
+                <p id="measure-total" role="status"></p>
+                <details id="measure-pace" hidden><summary>Estimated travel time</summary><p></p></details>
                 <div class="measurement-actions">
                     <button id="measurement-undo" type="button" disabled>Undo</button>
                     <button id="measurement-cancel" type="button">Cancel</button>
                     <button id="measurement-finish" type="button" disabled>Finish</button>
                 </div>
-            </div>
-
-            <div id="wip-popup" role="status">
-                <p>This atlas is still being refined.</p>
-                <p>Some markers, names, and boundaries may be inaccurate.</p>
             </div>
 
             <div id="map-blurb"></div>
@@ -474,6 +480,12 @@
                 </button>
             </div>
 
+            <div id="map-notice" role="status" hidden>
+                <span></span>
+                <button type="button" id="notice-search">Search</button>
+                <button type="button" id="notice-gallery">Gallery</button>
+                <button type="button" id="notice-dismiss" aria-label="Dismiss notice">×</button>
+            </div>
             <div id="loading-indicator" class="initial-loader">
                 <div id="loading-message" class="loading-text" aria-live="polite" aria-atomic="true">Loading Map Data...</div>
                 <div class="progress-container">
@@ -521,6 +533,9 @@
                 <button id="custom-zoom-out" title="Zoom Out" aria-label="Zoom Out" class="map-control-button">
                     <i class="ui-icon" data-lucide="minus" aria-hidden="true"></i>
                 </button>
+                <button id="fit-map-btn" type="button" title="Fit whole map" aria-label="Fit whole map" class="map-control-button">
+                    <i class="ui-icon" data-lucide="maximize" aria-hidden="true"></i>
+                </button>
                 <button id="toggle-markers-btn" title="Toggle Markers" aria-label="Hide Markers & Regions" class="map-control-button">
                     <i class="ui-icon" data-lucide="map-pin" aria-hidden="true"></i>
                 </button>
@@ -565,6 +580,7 @@
 
             <div id="coordinate-display" class="coordinate-control" style="display: none;">
                 <span>0.0° N, 0.0° W</span>
+                <button id="pin-coordinates" type="button" aria-pressed="false">Pin center</button>
                 <button class="copy-coords-btn" title="Copy Coordinates" aria-label="Copy Coordinates">
                     <span class="copy-coords-icon" aria-hidden="true">
                         <i class="ui-icon" data-lucide="copy"></i>
@@ -578,7 +594,6 @@
                 </button>
             </div>
 
-            <div id="active-filters-container" class="leaflet-control" aria-live="polite" aria-atomic="true"></div>
             <button id="mobile-info-help-btn" type="button" aria-label="Open map info and help" aria-pressed="false" aria-expanded="false">
                 <i class="ui-icon" data-lucide="info" aria-hidden="true"></i>
             </button>
@@ -620,9 +635,12 @@
                 </div>
                 <div id="mobile-tools-card-body">
                     <div id="mobile-tools-actions" role="group" aria-label="Map tools">
+                        <button id="mobile-fit-btn" type="button">
+                            <i class="ui-icon" data-lucide="maximize" aria-hidden="true"></i><span>Fit map</span>
+                        </button>
                         <button id="mobile-markers-btn" type="button" aria-pressed="true">
                             <i class="ui-icon" data-lucide="map-pin" aria-hidden="true"></i>
-                            <span>Markers</span>
+                            <span>Overlays</span>
                         </button>
                         <button id="mobile-filters-btn" type="button" aria-pressed="false">
                             <i class="ui-icon" data-lucide="funnel" aria-hidden="true"></i>
@@ -661,18 +679,26 @@
                     <i class="ui-icon search-leading-icon" data-lucide="search" aria-hidden="true"></i>
                     <input type="search" id="poi-search-input" placeholder="Search locations..." role="combobox" aria-autocomplete="list" aria-controls="search-results-container" aria-expanded="false">
                     <div class="search-inline-actions">
-                        <button id="search-scope-atlas-btn" type="button" aria-pressed="false">Atlas</button>
+                        <button id="search-scope-atlas-btn" type="button" aria-pressed="false">All maps</button>
                         <button id="search-refine-filters-btn" type="button">Filters</button>
-                        <button id="search-refine-clear-btn" type="button">Clear</button>
+                        <button id="search-refine-clear-btn" type="button" aria-label="Clear search">Clear</button>
                     </div>
                 </div>
             </div>
             <div id="search-results-container" class="leaflet-control" aria-live="polite" aria-atomic="true"></div>
             <div id="poi-filter-container" class="leaflet-control" role="region" aria-label="Map filters" aria-hidden="true" inert>
-                 <h3>Map Layers</h3>
+                 <div class="layer-heading">
+                     <h3>Layers</h3>
+                     <button id="reset-layers" type="button">Reset layers</button>
+                     <button id="close-layers" type="button">Done</button>
+                 </div>
+                 <div class="layer-switches">
+                     <button id="layer-places" type="button" aria-pressed="true">Places</button>
+                     <button id="layer-regions" type="button" aria-pressed="true">Boundaries</button>
+                 </div>
                  <div class="filter-item">
                      <input type="checkbox" id="filter-toggle-all" checked>
-                     <label for="filter-toggle-all">Show All / Hide All</label>
+                     <label for="filter-toggle-all">All categories</label>
                  </div>
                  <div id="dynamic-filters-container"></div>
             </div>
@@ -684,7 +710,6 @@
             </div>
             <div id="sidebar-backdrop" aria-hidden="true"></div>
         </div>
-        <div id="feature-detail-backdrop" aria-hidden="true" hidden></div>
         <section id="feature-detail-sheet" role="dialog" aria-modal="false" aria-labelledby="feature-detail-title" aria-hidden="true" tabindex="-1" hidden>
             <div id="feature-detail-dock-resize-handle" class="workspace-resize-handle workspace-resize-handle-left" role="separator" aria-label="Resize Details panel" aria-orientation="vertical" aria-valuemin="320" aria-valuemax="520" aria-valuenow="380" tabindex="0"></div>
             <header class="feature-detail-shell-header">
@@ -695,6 +720,7 @@
                     </button>
                     <button id="feature-detail-close-btn" type="button" title="Close details" aria-label="Close details">
                         <i class="ui-icon" data-lucide="x" aria-hidden="true"></i>
+                        <span><i class="ui-icon" data-lucide="arrow-left" aria-hidden="true"></i>Back to map</span>
                     </button>
                 </div>
             </header>
@@ -710,7 +736,7 @@
       Your browser does not support the audio element.
     </audio>
 
-    <script src="js/libs/purify.min.js?v=0.1.98"></script>
+    <script src="js/libs/purify.min.js?v=0.1.100"></script>
 
     <script>
         (function loadVersionedLocalScripts() {

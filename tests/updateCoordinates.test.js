@@ -6,6 +6,7 @@ const appSource = fs.readFileSync('js/app.js', 'utf8');
 
 const sandbox = {
     coordsLocked: false,
+    map: { getCenter: () => ({ lat: 3072, lng: 4096 }), on() {}, closePopup() {} },
     coordsDisplayEnabled: true,
     isMobileLayoutActive: false,
     latestCoordinatePoint: null,
@@ -79,6 +80,11 @@ for (const fnName of functionNames) {
 
 vm.createContext(sandbox);
 vm.runInContext(extractedCode, sandbox);
+let pin;
+sandbox.document = { getElementById: () => ({
+    setAttribute() {}, addEventListener(_, callback) { pin = callback; }
+}) };
+vm.runInContext(appSource.slice(appSource.indexOf('const pinCoordinates ='), appSource.indexOf('// --- Map Click Handler ---')), sandbox);
 
 let lastLatLon = null;
 sandbox.updateCoordinateDisplay = (lat, lon) => {
@@ -154,14 +160,13 @@ for (const hiddenBy of ['style', 'hidden']) {
     assert.equal(projectionCount, 1, `${hiddenBy}-hidden coordinates reveal the latest point`);
 }
 
-// Mobile layout keeps the desktop coordinate display hidden even when enabled.
+// Touch layouts expose the center readout without requiring a pointer.
 sandbox.isMobileLayoutActive = true;
 lastLatLon = null;
 projectionCount = 0;
-sandbox.updateCoordinates({ latlng: { lat: 1400, lng: 2400 } });
 sandbox.setCoordsDisplayVisible(true);
-assert.equal(lastLatLon, null);
-assert.equal(projectionCount, 0);
+assertClose(lastLatLon.lat, 37.12);
+assert.equal(projectionCount, 1);
 sandbox.isMobileLayoutActive = false;
 sandbox.setCoordsDisplayVisible(true);
 
@@ -173,9 +178,11 @@ sandbox.updateCoordinates({ latlng: { lat: 0, lng: 0 } });
 assert.equal(lastLatLon, null);
 assert.equal(sandbox.latestCoordinatePoint, savedPoint);
 
-// Exercise the actual double-click handler: capture the event point before locking.
+// Double-click zoom leaves tracking alone. Pinning is an explicit action.
 let doubleClick;
-sandbox.map = { on(name, callback) { assert.equal(name, 'dblclick'); doubleClick = callback; } };
+let popupClosed = false;
+sandbox.map.closePopup = () => { popupClosed = true; };
+sandbox.map.on = (name, callback) => { assert.equal(name, 'dblclick'); doubleClick = callback; };
 sandbox.isMeasuringMultiPoint = false;
 sandbox.filtersPanelVisible = false;
 sandbox.searchResultsContainer = { style: { display: 'none' } };
@@ -186,39 +193,26 @@ vm.runInContext(appSource.slice(handlerStart, handlerEnd), sandbox);
 sandbox.coordsLocked = false;
 sandbox.updateCoordinates({ latlng: { lat: 3072, lng: 4096 } });
 doubleClick({ latlng: { lat: 6144, lng: 0 } });
-assert.equal(sandbox.coordsLocked, true);
-assertClose(lastLatLon.lat, 73);
-assertClose(lastLatLon.lon, 71.65625);
-sandbox.updateCoordinates({ latlng: { lat: 0, lng: 8192 } });
-assertClose(lastLatLon.lat, 73);
-assertClose(lastLatLon.lon, 71.65625);
-
-// Hiding and revealing a locked point preserves the lock and its captured value.
-sandbox.setCoordsDisplayVisible(false);
-lastLatLon = null;
-sandbox.updateCoordinates({ latlng: { lat: 0, lng: 8192 } });
-sandbox.setCoordsDisplayVisible(true);
-assert.equal(sandbox.coordsLocked, true);
-assertClose(lastLatLon.lat, 73);
-assertClose(lastLatLon.lon, 71.65625);
-
-doubleClick({ latlng: { lat: 0, lng: 8192 } });
+assert.equal(popupClosed, true, 'zooming dismisses the incidental popup');
 assert.equal(sandbox.coordsLocked, false);
+sandbox.map.getCenter = () => ({ lat: 6144, lng: 0 });
+pin();
+assert.equal(sandbox.coordsLocked, true);
+assertClose(lastLatLon.lat, 73);
+assertClose(lastLatLon.lon, 71.65625);
 sandbox.updateCoordinates({ latlng: { lat: 0, lng: 8192 } });
-assertClose(lastLatLon.lat, 1.24);
-assertClose(lastLatLon.lon, -48.34375);
-
-// Locking while hidden captures the double-click point without projecting it.
+assertClose(lastLatLon.lat, 73);
+pin();
+assert.equal(sandbox.coordsLocked, false);
+pin();
 sandbox.setCoordsDisplayVisible(false);
+assert.equal(sandbox.coordsLocked, false);
 projectionCount = 0;
 lastLatLon = null;
 doubleClick({ latlng: { lat: 3072, lng: 4096 } });
-assert.equal(sandbox.coordsLocked, true);
+assert.equal(sandbox.coordsLocked, false);
 assert.equal(lastLatLon, null);
 assert.equal(projectionCount, 0);
-sandbox.setCoordsDisplayVisible(true);
-assertClose(lastLatLon.lat, 37.120000000000005);
-assertClose(lastLatLon.lon, 11.65625);
 
 // A different map must not reuse a remembered point against its new bounds.
 sandbox.currentBounds = [[0, 0], [1024, 1024]];

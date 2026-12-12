@@ -11,6 +11,7 @@ const fullLucide = require('../js/libs/lucide.min.js');
 const iconNames = collectPagesLucideIconNames();
 
 [
+    'arrow-left',
     'circle-help',
     'crosshair',
     'footprints',
@@ -19,7 +20,6 @@ const iconNames = collectPagesLucideIconNames();
     'link-2',
     'map-pin',
     'maximize-2',
-    'minimize-2',
     'search',
     'share-2',
     'ship',

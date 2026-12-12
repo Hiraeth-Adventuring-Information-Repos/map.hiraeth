@@ -71,7 +71,13 @@ global.mobileToolsCardCloseBtn = {
         assert.deepEqual(options, { preventScroll: true });
     }
 };
+global.getConfigValue = (_, fallback) => fallback;
+global.getFeatureFlag = () => true;
+global.mapContainerElement = {};
+global.sidebarBackdrop = null;
+global.revealCurrentMap = () => {};
 global.sidebar = {
+    removeAttribute(name) { delete this.attrs[name]; },
     inert: false,
     attrs: {},
     setAttribute(name, value) {
@@ -143,6 +149,7 @@ global.mobileInfoHelpBtn = {
     }
 };
 global.container = {
+    querySelectorAll() { return []; },
     classes: new Set(['sidebar-collapsed']),
     classList: {
         toggle(name, active) {
@@ -187,6 +194,8 @@ assert.equal(global.container.classes.has('sidebar-collapsed'), false);
 assert.deepEqual(global.setSidebarStateCalls, ['o']);
 assert.equal(global.mobileAtlasCloseBtn.focusCalled, 1);
 assert.equal(global.sidebar.inert, false);
+assert.equal(global.mapContainerElement.inert, true);
+assert.equal(global.sidebar.attrs['aria-modal'], 'true');
 assert.equal(global.sidebar.attrs['aria-hidden'], 'false');
 
 closeMobileSheet({ restoreFocus: true });

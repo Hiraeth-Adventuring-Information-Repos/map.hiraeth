@@ -73,8 +73,8 @@ assert.match(indexSource, /window\.__INITIAL_MAP_CHOOSER_OPEN__ !== true/);
 assert.match(indexSource, /chooser\.hidden = false/);
 assert.match(indexSource, /chooser\.setAttribute\("aria-hidden", "false"\)/);
 assert.match(indexSource, /document\.body\.classList\.add\("map-chooser-open"\)/);
-assert.match(indexSource, /body\.map-chooser-open \.container \{\s*display: none !important;\s*\}/);
-assert.match(styleSource, /body\.map-chooser-open \.container,\s*body\.map-chooser-open #loading-indicator,/);
+assert.match(indexSource, /body\.map-chooser-open \.container \{\s*visibility: hidden;\s*\}/);
+assert.match(styleSource, /body\.map-chooser-open #loading-indicator,/);
 
 const chooserDomScriptIndex = indexSource.indexOf('function applyInitialMapChooserDomState()');
 const mapContainerIndex = indexSource.indexOf('<div class="container">');

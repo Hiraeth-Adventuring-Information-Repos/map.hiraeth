@@ -107,7 +107,10 @@ global.measurementLayerGroup = {
 global.multiPointPath = [];
 global.multiPointVertexMarkers = [];
 global.multiPointPolyline = null;
-global.multiPointTotalTooltip = null;
+global.measurementUndoBtn = {};
+global.measurementFinishBtn = {};
+global.measurementCancel = {};
+global.updateMeasurementTooltips = () => {};
 
 global.filtersPanelVisible = false;
 global.toggleFilterPanelCalled = false;
@@ -177,13 +180,13 @@ assert.deepEqual(global.analyticsEvents[0], { event: 'measurement_toggled', data
 
 // 2. Clear layers and paths logic
 global.multiPointPolyline = { removed: false };
-global.multiPointTotalTooltip = { removed: false };
+global.measurementCancel.textContent = 'Clear measurement';
 
 global.isMeasuringMultiPoint = false; // Reset to false to trigger enable again
 toggleMeasurementTool();
 
 assert.equal(global.multiPointPolyline, null);
-assert.equal(global.multiPointTotalTooltip, null);
+assert.equal(global.measurementCancel.textContent, 'Cancel');
 
 // 3. Test filter panel toggle
 global.filtersPanelVisible = true;

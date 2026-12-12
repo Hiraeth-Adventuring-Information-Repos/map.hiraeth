@@ -425,6 +425,8 @@ function toManifestItem(context, item, origin, ancestors = []) {
             manifestItem[key] = sourceItem[key];
         }
     });
+    const points = Array.isArray(sourceItem.pointsOfInterest) ? sourceItem.pointsOfInterest : sourceItem.points;
+    manifestItem.placeCount = Array.isArray(points) ? points.length : 0;
     manifestItem.regionCount = Array.isArray(sourceItem.regions) ? sourceItem.regions.length : 0;
 
     const generatedTileSource = buildGeneratedTileSource(context, sourceItem);

@@ -133,7 +133,7 @@ test('desktop Atlas keyboard focus waits for the destination raster to open its 
     try {
         await page.mouse.move(0, 0);
         await search.fill('Breads and Dregs');
-        const broaden = page.getByRole('button', { name: 'Search the Atlas', exact: true });
+        const broaden = page.getByRole('button', { name: 'Search all maps', exact: true });
         await expect(page.getByText('No matches on this map.')).toBeVisible();
         await broaden.focus();
         await broaden.press('Enter');
@@ -157,7 +157,7 @@ test('local search temporarily reveals just the selected marker when markers are
     const toggle = page.locator('#toggle-markers-btn');
     const search = page.locator('#poi-search-input');
     await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-label', 'Show Markers & Regions');
+    await expect(toggle).toHaveAttribute('aria-label', 'Show places and boundaries');
     await search.fill('Breads and Dregs');
     await expect(page.getByRole('option')).toHaveText(/Breads and Dregs/);
     await search.press('Enter');
@@ -165,7 +165,7 @@ test('local search temporarily reveals just the selected marker when markers are
     expect(await page.evaluate(() => currentMarkerGroup.getLayers().map(layer => layer.poiData.name))).toEqual(['Breads and Dregs']);
     await page.keyboard.press('Escape');
     await expect(search).toBeFocused();
-    await expect(toggle).toHaveAttribute('aria-label', 'Show Markers & Regions');
+    await expect(toggle).toHaveAttribute('aria-label', 'Show places and boundaries');
     expect(await page.evaluate(() => currentMarkerGroup.getLayers().length)).toBe(0);
 });
 
@@ -191,11 +191,10 @@ for (const width of [1440, 390]) {
     test(`skip link reaches search without changing the map URL at ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 844 });
         await openMap(page);
-        const link = page.getByRole('link', { name: 'Skip map to search', exact: true });
+        const link = page.getByRole('link', { name: 'Skip to search', exact: true });
         await expect(link).not.toHaveAttribute('hidden');
         const previousUrl = page.url();
         await page.keyboard.press('Tab');
-        await link.focus();
         await expect(link).toBeFocused();
         expect(await link.evaluate(element => element.matches(':focus-visible'))).toBe(true);
         expect((await link.boundingBox()).width).toBeGreaterThan(100);

@@ -702,7 +702,7 @@
         });
         const clearResult = () => { resultLayer.clearLayers(); alternativesLayer.clearLayers(); stepLayer.clearLayers(); routeChoices = []; focusedMap = null; results.replaceChildren(); summary.replaceChildren(); summary.hidden = true; intro.hidden = false; panel.classList.remove('has-route'); };
         const focusCoordinates = (coordinates, maxZoom = Math.min(map.getMaxZoom(), graph.addresses.entries.length ? 1 : 0)) => {
-            const mobile = document.defaultView.innerWidth <= 768, box = panel.getBoundingClientRect();
+            const mobile = document.defaultView.innerWidth <= 900, box = panel.getBoundingClientRect();
             const mapBox = map.getContainer().getBoundingClientRect(); focusedMap = { coordinates, maxZoom };
             const toolbarBox = document.getElementById('directions-btn')?.getBoundingClientRect();
             const controlsLeft = Math.max(30, toolbarBox?.width ? toolbarBox.right - mapBox.left + 24 : 0);
@@ -736,6 +736,9 @@
                 const meta = el('span', `${length} · ${choice.trip.cost === 0 ? 'Free' : fare(choice.trip.cost)}`, `travel-route-meta${index === choiceIndex ? ' travel-total' : ''}`);
                 meta.dataset.km = String(choice.trip.km); meta.dataset.hours = String(choice.trip.hours); meta.dataset.fareGp = choice.trip.cost === null ? 'unknown' : String(choice.trip.cost);
                 card.append(el('span', choiceLabels[choice.preference], 'travel-route-kind'), el('strong', compactTime(choice.trip.hours)), meta);
+                if (choice.trip.legs.some(leg => leg.line.travelServiceStatus === 'proposed')) {
+                    card.append(el('span', 'Estimate · proposed services', 'travel-route-meta'));
+                }
                 card.addEventListener('click', () => { displayTrip(index); summary.querySelectorAll('.travel-route-card')[index]?.focus({ preventScroll: true }); }); cards.append(card);
                 if (index !== choiceIndex) choice.trip.legs.forEach(leg => L.polyline(visibleSegments(leg.line, leg.coordinates), { color: '#77858a', weight: 3, opacity: .7, className: 'travel-alternative-line' }).on('click', () => displayTrip(index)).addTo(alternativesLayer));
             });
@@ -749,7 +752,7 @@
             clear.addEventListener('click', clearResult); actions.append(overviewButton, edit, clear); summary.append(actions);
             const steps = el('details', '', 'travel-steps'); steps.append(el('summary', 'Step-by-step directions')); results.append(steps);
             steps.addEventListener('toggle', () => {
-                if (document.defaultView.innerWidth > 768) return;
+                if (document.defaultView.innerWidth > 900) return;
                 setExpanded(steps.open); focusCoordinates(trip.legs.flatMap(leg => leg.coordinates));
             });
             const placeLabel = node => node.building?.name || node.name;
@@ -783,7 +786,7 @@
                 L.marker(graph.nodes.get(id).coords, { icon: L.divIcon({ html: badge, className: `travel-map-endpoint ${i ? 'travel-destination-marker' : 'travel-start-marker'}`, iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false, keyboard: false }).addTo(resultLayer);
             });
             panel.scrollTop = 0;
-            if (document.defaultView.innerWidth <= 768) cards.scrollLeft = cards.children[choiceIndex].offsetLeft - cards.offsetLeft;
+            if (document.defaultView.innerWidth <= 900) cards.scrollLeft = cards.children[choiceIndex].offsetLeft - cards.offsetLeft;
             focusCoordinates(trip.legs.flatMap(leg => leg.coordinates));
         };
         const calculate = () => {
@@ -872,7 +875,7 @@
                 inventory.modes.filter(mode => mode.available).forEach(mode => { const item = el('span', `${mode.label} · ${mode.available}`); item.style.setProperty('--transport-color', mode.color); legend.append(item); });
                 review.textContent = [data.transportReview?.status === 'proposed atlas network' ? 'Proposed atlas network. Routes and services are awaiting setting review.' : '', inventory.closed ? `${inventory.closed} closed link${inventory.closed === 1 ? '' : 's'} excluded from directions.` : '', data.scaleReview?.status === 'provisional' ? data.scaleReview.note : ''].filter(Boolean).join(' ');
                 review.hidden = !review.textContent;
-                const choices = [...graph.nodes.values()].filter(node => graph.addresses.entries.length ? node.building || node.kind === 'landmark' : !node.virtual).map(node => ({ value: node.id, label: node.name, displayLabel: node.building?.name || node.name, detail: node.building?.name || (node.kind === 'landmark' ? 'Landmark entrance' : ''), aliases: node.building?.aliases || [] }));
+                const choices = [...graph.nodes.values()].filter(node => graph.addresses.entries.length ? node.building || node.kind === 'landmark' : !node.virtual).map(node => ({ value: node.id, label: node.name, displayLabel: node.building?.name || node.name, detail: node.building?.name || (node.kind === 'landmark' ? 'Landmark entrance' : (node.kind || 'Stop').replaceAll('-', ' ')), aliases: node.building?.aliases || [] }));
                 addressFields = [];
                 [from, to] = [from, to].map((previous, index) => {
                     const id = index ? 'travel-to' : 'travel-from', label = index ? 'To' : 'From';

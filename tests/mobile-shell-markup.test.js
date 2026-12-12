@@ -70,8 +70,8 @@ assert.match(styleSource, /html\.mobile-layout-v2\.is-mobile-layout \.leaflet-co
 assert.match(styleSource, /html\.mobile-layout-v2\.is-mobile-layout \.container\.mobile-search-card-open \.leaflet-control-minimap,/);
 assert.match(styleSource, /html\.mobile-layout-v2\.is-mobile-layout \.container\.mobile-surface-atlas \.leaflet-control-minimap,/m);
 assert.match(styleSource, /html\.mobile-layout-v2\.is-mobile-layout \.container\.feature-detail-open \.leaflet-control-minimap \{[\s\S]*opacity: 0 !important;[\s\S]*pointer-events: none !important;/m);
-assert.match(styleSource, /html\.mobile-layout-v2\.is-mobile-layout #feature-detail-sheet \{[\s\S]*bottom: 0 !important;[\s\S]*height: min\(58vh,[\s\S]*max-height: min\(58vh,/m);
-assert.match(styleSource, /html\.mobile-layout-v2\.is-mobile-layout #feature-detail-sheet\.expanded \{[\s\S]*bottom: calc\(var\(--safe-bottom\) \+ 8px\) !important;[\s\S]*height: auto !important;/m);
+assert.match(styleSource, /html\.is-mobile-layout #feature-detail-sheet \{\s*inset: 0;[\s\S]*padding: var\(--safe-top\)/);
+assert.match(indexSource, /id=\"feature-detail-close-btn\"[\s\S]*?Back to map/);
 
 assert.doesNotMatch(appSource, /if \(selectedSidebarFeature && isMobileLayoutActive\) \{[\s\S]*mode: MOBILE_SURFACE_MODE_ATLAS,/m);
 assert.doesNotMatch(appSource, /requestAnimationFrame\(\(\) => poiSearchInput\.focus/);

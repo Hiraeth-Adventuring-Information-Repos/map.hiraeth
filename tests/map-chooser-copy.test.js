@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const indexSource = fs.readFileSync('index.html', 'utf8');
 const appSource = fs.readFileSync('js/app.js', 'utf8');
 
-assert.match(indexSource, /<h1 id="map-chooser-title">MAP ATLAS<\/h1>/);
+assert.match(indexSource, /<h1 id="map-chooser-title">Maps of Hiraeth<\/h1>/);
 assert.match(indexSource, /id="map-chooser-close-btn"[^>]+aria-label="Return to map"/);
 assert.match(indexSource, /<header class="atlas-sidebar-header">[\s\S]*?<h1 id="atlas-sidebar-title">Atlas<\/h1>[\s\S]*?id="sidebar-back-to-chooser"[\s\S]*?<\/header>/);
 assert.match(indexSource, /<section id="sidebar-map-panel" class="sidebar-map-panel" role="region" aria-labelledby="atlas-sidebar-title">\s*<ul id="map-list">/);

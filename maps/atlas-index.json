@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T02:58:11.024Z",
+  "generatedAt": "2026-12-12T05:40:14.271Z",
   "tree": [
     {
       "type": "folder",
@@ -27,6 +27,7 @@
       "scaleKilometers": 1.3,
       "blurb": "From the gold-laced dust of its western canyons to the haunted glaciers of the far north, Fair is a land of adventure and antiquity. Chart a course through newly-opened fjord kingdoms, navigate the politics of ancient empires, and unearth the secrets of a world shaped by heroes and forgotten evils.",
       "selectorDescription": "The world of Fair, from western canyons to haunted northern ice.",
+      "placeCount": 22,
       "regionCount": 42,
       "dataUrl": "maps/Fair-Content.json",
       "children": [
@@ -49,6 +50,7 @@
           "selectorDescription": "A frozen northern frontier of auroras, survival towns, glacier ruins, and post-winter scars.",
           "summary": "A northern arctic tundra of frozen coasts, hard frontier villages, auroras, and old dangers left behind by the Endless Winter.",
           "description": "Icebeach lies far northwest of Fair, where coastal towns cling to frozen beaches and the habitable world gives way to permafrost, glacier, and polar sea. Nine years after the Endless Winter broke, its people remain split between the Frozen, hardened survivors of the long dark, and the Thawed, newcomers drawn by trade, mining, wine, fish, and other opportunities exposed by the melt.",
+          "placeCount": 19,
           "regionCount": 8,
           "tileSource": {
             "type": "xyz",
@@ -71,6 +73,7 @@
               "scaleKilometers": 2,
               "blurb": "Encased within a dome that holds the winter at bay, Castgate's picturesque beauty was earned through legendary battles against a goddess and an undead horde. Though its streets bustle with prosperity from gems and ships, the common folk work in the shadow of the very magic that shelters them.",
               "selectorDescription": "A prosperous dome-city that endures winter under old magic.",
+              "placeCount": 11,
               "regionCount": 2,
               "tileSource": {
                 "type": "xyz",
@@ -104,6 +107,7 @@
           "scaleKilometers": 1,
           "blurb": "Southern Thalassia is a significant maritime region characterized by a series of islands formed and scared by the 'Night of Falling Stars,' an event wherein lunar and asteroidal fragments impacted the region, depositing exotic minerals and creating unique geological formations. This celestial deposition has resulted in altered atmospheric conditions, residual magical energies, and a notable biodiversity influenced by stellar radiation, making the region a focal point for historical study, resource acquisition (particularly rare minerals and energy concentrations), and contested maritime activity, including piracy, with various factions vying for control over these transformed territories.  This map is still under devlopment.",
           "selectorDescription": "An unfinished maritime map of star-scarred islands and pirate waters.",
+          "placeCount": 10,
           "regionCount": 3,
           "dataUrl": "maps/southern-thalassia.json"
         },
@@ -126,6 +130,7 @@
           "scaleKilometers": 4.83,
           "blurb": "Imprisoned by mist, this land groans under an undying tyrant's shadow. Jagged peaks claw at a twilight sky; the ancient woods conceal secrets best left buried. Above all, Castle Ravenloft looms, a monument to sorrow. Here, despair stains the very soil, and all are ensnared by Strahd.",
           "selectorDescription": "A mist-choked cursed land where Strahd's shadow still lingers.",
+          "placeCount": 39,
           "regionCount": 23,
           "dataUrl": "maps/Cursed-Old-Lin.json"
         },
@@ -149,6 +154,7 @@
           "scaleKilometers": 0.1225,
           "blurb": "This map is still a work in progress.",
           "selectorDescription": "A work-in-progress regional map of Arfordir and nearby lands.",
+          "placeCount": 0,
           "regionCount": 6,
           "dataUrl": "maps/Arfordir.json",
           "children": [
@@ -162,6 +168,7 @@
               "scaleKilometers": 3600,
               "blurb": "Located on the southern side of the Ardoise Mountains and just off the old Chemin de Ronceval (Ronceval Road), Gelwood is a town defined by resilience. This revived frontier settlement is built upon the moss-covered stone foundations of a much older, forgotten settlement. In the last handful of years, hardy settlers from Rockdrift and Ironstream have begun to reclaim the ruins, building their homes and livelihoods amidst the ghosts of the past. It is now a burgeoning community of farmers, woodcutters, fur traders, and ambitious prospectors, all drawn by persistent tales of gold, platinum, and even diamonds hidden in the nearby mountains.",
               "selectorDescription": "A frontier town rebuilt on old stone and drawing settlers and prospectors.",
+              "placeCount": 0,
               "regionCount": 6,
               "tileSource": {
                 "type": "xyz",
@@ -186,6 +193,7 @@
           "scaleKilometers": 13,
           "blurb": "",
           "selectorDescription": "A hard-edged river-delta port of docks, districts, and imperial pressure.",
+          "placeCount": 47,
           "regionCount": 27,
           "tileSource": {
             "type": "xyz",
@@ -220,6 +228,7 @@
       "scaleKilometers": 67,
       "blurb": "This map is still a work in progress.",
       "selectorDescription": "The main map of Astrousia.",
+      "placeCount": 29,
       "regionCount": 0,
       "dataUrl": "maps/Astrousia.json"
     },
@@ -228,6 +237,7 @@
       "id": "IRL Old Maps",
       "name": "Archive",
       "selectorDescription": "Hand-drawn maps, early digital maps, and recent development maps.",
+      "placeCount": 0,
       "regionCount": 0,
       "children": [
         {
@@ -241,6 +251,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2014, it served as the map for the first adventures in the world of Hiraeth.",
           "selectorDescription": "An early 2014 Hiraeth map from the first adventures.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -273,6 +284,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2015, while it has been fleshed out, kingdoms come and went, a lot of imagination started here.",
           "selectorDescription": "An early Fair-era map that shaped the setting's first ideas.",
+          "placeCount": 0,
           "regionCount": 0,
           "dataUrl": "maps/OLD-Fair.json"
         },
@@ -287,6 +299,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2015, and would be to the left of the old Fair Map.",
           "selectorDescription": "An older companion map west of the original Fair layout.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -310,6 +323,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2019 for Wolgari and Zavi.",
           "selectorDescription": "A 2019 collage map for Wolgari and Zavi.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -333,6 +347,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2019 for Wolgari and Zavi.",
           "selectorDescription": "A 2019 collage map for Wolgari and Zavi.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -356,6 +371,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2020, it served as the map for the Icebeach games.",
           "selectorDescription": "A hand-drawn Icebeach map from the campaign era.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -379,6 +395,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2021 for the adventures of the Ruby Hand.",
           "selectorDescription": "A 2021 Arfordir map for the Ruby Hand adventures.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -402,6 +419,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2021 for the first Icebeach group.",
           "selectorDescription": "A 2021 Castgate map from the early Icebeach group.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -425,6 +443,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2023 for a defunked D&D group.",
           "selectorDescription": "A 2023 Bec map from a defunct D&D group.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -448,6 +467,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2020s, it was the base for a hex crawl that ended with the party just flying to the Platnium Spire.",
           "selectorDescription": "A 2020s hex-crawl map that ends in a flight to the Spire.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -471,6 +491,7 @@
           "group": "Hand Drawn",
           "blurb": "This map was made in 2020s for Icebeach.",
           "selectorDescription": "A larger 2020s Icebeach map from the early campaigns.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -494,6 +515,7 @@
           "group": "Early Digital",
           "blurb": "This map was made in 2018 for the OG Collage D&D group for adventures in Triwater.",
           "selectorDescription": "A 2018 South Eastern Fair map for the Triwater adventures.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -517,6 +539,7 @@
           "group": "Early Digital",
           "blurb": "This map was made in 2022, it served as the map for the in person Icebeach games. The program that made this map crashed and would no longer work after this draft.  The plan was to have a red line mark where the party went.  It is persumed that all the tnt from the tower explotion broke the map.",
           "selectorDescription": "A 2022 in-person Icebeach map with a broken route tracker.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -540,6 +563,7 @@
           "group": "Recent",
           "blurb": "This map was made in 2020s for the Ruby Hands climatic end to their first campign.",
           "selectorDescription": "A 2020s Rockdrift map from the Ruby Hands finale.",
+          "placeCount": 0,
           "regionCount": 0,
           "tileSource": {
             "type": "xyz",
@@ -563,6 +587,7 @@
           "group": "Recent",
           "blurb": "TEST",
           "selectorDescription": "A development-era Fair test map used for internal checks.",
+          "placeCount": 0,
           "regionCount": 0,
           "dataUrl": "maps/DEV-2025-08-Fair-Content.json"
         }
