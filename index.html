@@ -702,6 +702,9 @@
                     script.onload = onload;
                 }
                 script.onerror = () => {
+                    // The gallery normally hides the viewer that contains Retry.
+                    document.getElementById("map-chooser").hidden = true;
+                    document.body.classList.remove("map-chooser-open");
                     document.documentElement.classList.remove("bootstrap-map-preview-loading");
                     const loading = document.getElementById("loading-indicator");
                     loading.style.display = "flex";
@@ -710,6 +713,7 @@
                     const retry = document.getElementById("loading-retry-btn");
                     retry.style.display = "inline-block";
                     retry.onclick = () => window.location.reload();
+                    retry.focus();
                 };
                 document.body.appendChild(script);
             }
