@@ -2,10 +2,13 @@ const VERSION = new URL(self.location.href).searchParams.get('v') || '0';
 const SHELL_CACHE = `hag-shell-${VERSION}`;
 const DATA_CACHE = `hag-data-${VERSION}`;
 const ASSET_CACHE = `hag-assets-${VERSION}`;
+const NAVIGATION_CACHE = `hag-navigation-${VERSION}`;
+const MAX_NAVIGATION_ENTRIES = 32;
+const VIEWER_PAGES = [new URL('./', self.location.href), new URL('index.html', self.location.href)];
 const TILE_CACHE = 'hag-tiles-v1';
 const MAX_TILE_CACHE_ENTRIES = 1024;
 const TILE_CACHE_TRIM_INTERVAL = 32;
-const ALL_CACHES = [SHELL_CACHE, DATA_CACHE, ASSET_CACHE, TILE_CACHE];
+const ALL_CACHES = [SHELL_CACHE, DATA_CACHE, ASSET_CACHE, NAVIGATION_CACHE, TILE_CACHE];
 let tileWritesSinceTrim = 0;
 
 const DEFAULT_VERSIONED_SHELL_ASSETS = [
@@ -123,7 +126,7 @@ self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
         const keys = await caches.keys();
         await Promise.all(keys.map((key) => {
-            if (['hag-shell-', 'hag-data-', 'hag-assets-'].some(prefix => key.startsWith(prefix)) && !ALL_CACHES.includes(key)) {
+            if (['hag-shell-', 'hag-data-', 'hag-assets-', 'hag-navigation-'].some(prefix => key.startsWith(prefix)) && !ALL_CACHES.includes(key)) {
                 return caches.delete(key);
             }
             return Promise.resolve(false);
@@ -133,7 +136,7 @@ self.addEventListener('activate', (event) => {
     })());
 });
 
-async function networkFirstTask(request, cacheName, fallbackRequest = null, transformFallback = null) {
+async function networkFirstTask(request, cacheName, fallbackRequest = null) {
     const cache = await caches.open(cacheName);
     try {
         const response = await fetch(request);
@@ -147,12 +150,46 @@ async function networkFirstTask(request, cacheName, fallbackRequest = null, tran
         if (fallbackRequest) {
             const fallback = await cache.match(fallbackRequest);
             if (fallback) return {
-                response: transformFallback ? transformFallback(fallback) : fallback,
+                response: fallback,
                 cacheDone: Promise.resolve()
             };
         }
         throw error;
     }
+}
+
+async function cacheNavigation(request, response) {
+    const cache = await caches.open(NAVIGATION_CACHE);
+    await cache.put(request, response);
+    await trimCache(cache, MAX_NAVIGATION_ENTRIES);
+}
+
+async function navigationTask(request, url) {
+    // Only the two static viewer pages share content across query strings.
+    const viewer = VIEWER_PAGES.find(page => page.pathname === url.pathname);
+    let response;
+    try {
+        response = await fetch(request);
+    } catch (error) {
+        if (!viewer) {
+            const cache = await caches.open(NAVIGATION_CACHE);
+            const exact = await cache.match(request);
+            if (exact) return { response: exact, cacheDone: Promise.resolve() };
+        }
+        const shell = await caches.open(SHELL_CACHE);
+        // Older workers also stored exact navigation requests in the shell.
+        const cached = await shell.match(viewer ? viewer.href : request);
+        if (cached) return { response: cached, cacheDone: Promise.resolve() };
+        const fallback = await shell.match('index.html');
+        if (!fallback) throw error;
+        return { response: navigationFallbackResponse(url, fallback), cacheDone: Promise.resolve() };
+    }
+    // The installed viewer belongs to this release. A navigation (including
+    // an empty or redirected response) must never replace it for other URLs.
+    const cacheDone = !viewer && response.ok
+        ? cacheNavigation(request, response.clone())
+        : Promise.resolve();
+    return { response, cacheDone };
 }
 
 async function fetchAndCacheTask(request, cache) {
@@ -253,8 +290,7 @@ self.addEventListener('fetch', (event) => {
     if (url.origin !== self.location.origin) return;
 
     if (request.mode === 'navigate') {
-        respondWithCacheTask(event, networkFirstTask(request, SHELL_CACHE, 'index.html',
-            (response) => navigationFallbackResponse(url, response)));
+        respondWithCacheTask(event, navigationTask(request, url));
         return;
     }
 

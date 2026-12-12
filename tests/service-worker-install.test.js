@@ -191,6 +191,8 @@ for (const basePath of ['/', '/atlas/']) {
         worker.stores.set('hag-shell-old', new Map());
         worker.stores.set('hag-data-old', new Map());
         worker.stores.set('hag-assets-old', new Map());
+        worker.stores.set('hag-navigation-old', new Map());
+        worker.stores.set(`hag-navigation-${VERSION}`, new Map());
         worker.stores.set(`hag-assets-${VERSION}`, new Map());
         worker.stores.set('hag-tiles-v1', new Map());
         worker.stores.set('other-app-cache', new Map());
@@ -198,7 +200,7 @@ for (const basePath of ['/', '/atlas/']) {
         await worker.lifecycle('activate');
         assert.deepEqual([...worker.stores.keys()].sort(), [
             `hag-shell-${VERSION}`, `hag-data-${VERSION}`, `hag-assets-${VERSION}`,
-            'hag-tiles-v1', 'other-app-cache', 'hag-unrelated-cache'
+            `hag-navigation-${VERSION}`, 'hag-tiles-v1', 'other-app-cache', 'hag-unrelated-cache'
         ].sort());
         assert.equal(worker.claims, 1);
 
