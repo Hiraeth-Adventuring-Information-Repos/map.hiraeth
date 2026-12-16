@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T02:20:23.380Z",
+  "generatedAt": "2026-12-16T03:35:25.000Z",
   "tree": [
     {
       "type": "folder",
@@ -605,7 +605,7 @@
             "maxZoom": 7,
             "leafletNativeZoom": 2,
             "zoomOffset": 5,
-            "quality": 94,
+            "quality": 92,
             "detailLevels": 2
           },
           "latLonBounds": {
