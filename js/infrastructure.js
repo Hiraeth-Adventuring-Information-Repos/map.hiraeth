@@ -13,7 +13,7 @@ window.AtlasInfrastructure = (() => {
         ['Stops', 'Network places']
     ];
     const dash = { sail: '9 5', ferry: '3 4', trail: '1 4', wire: '1 8' };
-    let dispose, request, hideActive;
+    let dispose, request, syncVisibility, visible = false;
 
     function label(text) {
         const span = document.createElement('span');
@@ -139,11 +139,11 @@ window.AtlasInfrastructure = (() => {
         choices.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px';
         root.append(toggle, status, choices);
         document.querySelector('#poi-filter-container .layer-switches').after(root);
-        let layers, active = false;
+        let layers, active = false, suspended = false;
         const disabled = new Set();
         function draw() {
-            if (active !== Boolean(hideActive)) {
-                hideActive = active ? hide : null;
+            if (active !== visible) {
+                visible = active;
                 onVisibilityChange();
             }
             toggle.setAttribute('aria-pressed', String(active));
@@ -155,6 +155,7 @@ window.AtlasInfrastructure = (() => {
             }
         }
         async function show() {
+            suspended = false;
             active = true;
             draw();
             if (layers) return;
@@ -181,16 +182,28 @@ window.AtlasInfrastructure = (() => {
                 status.textContent = 'Proposed';
                 draw();
             } catch {
+                if (!root.isConnected) return;
                 request = null;
+                suspended = false;
                 active = false;
                 status.textContent = 'Unavailable. Select to retry.';
                 draw();
             }
         }
         function hide() {
+            suspended = false;
             active = false;
             draw();
         }
+        // A marking toggle temporarily suspends the user's selection for this map.
+        syncVisibility = showMarkings => {
+            if (showMarkings && suspended) show();
+            else if (!showMarkings && active) {
+                suspended = true;
+                active = false;
+                draw();
+            }
+        };
         toggle.onclick = () => active ? hide() : show();
         const reset = document.getElementById('reset-layers');
         function resetLayer() {
@@ -203,13 +216,14 @@ window.AtlasInfrastructure = (() => {
             hide();
             reset.removeEventListener('click', resetLayer);
             root.remove();
+            syncVisibility = null;
             dispose = null;
         };
         if (new URLSearchParams(location.search).get('infrastructure') === '1') show();
     }
     return {
         mount, clear: () => dispose?.(),
-        get active() { return Boolean(hideActive); },
-        hide: () => hideActive?.()
+        get active() { return visible; },
+        sync: showMarkings => syncVisibility?.(showMarkings)
     };
 })();

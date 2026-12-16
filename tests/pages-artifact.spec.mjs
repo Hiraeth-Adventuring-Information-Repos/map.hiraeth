@@ -85,12 +85,22 @@ test.describe('built routing payloads', () => {
             await expect(page.locator('#mobile-markers-btn')).toHaveAttribute('aria-pressed', 'false');
             await expect(master).toHaveAttribute('aria-label', 'Show places and boundaries');
             await master.click();
-            await expect(layer).toHaveAttribute('aria-pressed', 'false');
+            await expect(layer).toHaveAttribute('aria-pressed', 'true');
+            await page.mouse.move(...point);
+            await expect(page.locator('.leaflet-tooltip').filter({ hasText: 'Apsley – Damietta' })).toContainText('70 days');
             await page.locator('#toggle-filters-btn').click();
-            await layer.click();
+            await page.locator('[data-network="Rail"]').click();
             await page.locator('#layer-places').click();
             await expect(layer).toHaveAttribute('aria-pressed', 'true');
             await page.locator('#layer-regions').click();
+            await expect(layer).toHaveAttribute('aria-pressed', 'false');
+            await page.locator('#layer-regions').click();
+            await expect(layer).toHaveAttribute('aria-pressed', 'true');
+            await expect(page.locator('[data-network="Rail"]')).toHaveAttribute('aria-pressed', 'false');
+            await layer.click();
+            await page.locator('#close-layers').click();
+            await master.click();
+            await master.click();
             await expect(layer).toHaveAttribute('aria-pressed', 'false');
         });
 

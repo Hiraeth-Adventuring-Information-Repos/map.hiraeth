@@ -9546,8 +9546,8 @@ function overlaysVisible() {
     return markersVisible || regionsVisible || network?.active;
 }
 
-function syncOverlayButtons(hideIfEmpty = false) {
-    if (hideIfEmpty && !markersVisible && !regionsVisible) network?.hide();
+function syncOverlayButtons(syncNetwork = false) {
+    if (syncNetwork) network?.sync(markersVisible || regionsVisible);
     if (currentMapData?.startUnmarked && currentRoadGroup) {
         if (regionsVisible) currentRoadGroup.addTo(map);
         else currentRoadGroup.removeFrom(map);
