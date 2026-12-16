@@ -7,3 +7,9 @@ dist/
 playwright-report/
 playwright-pages-report/
 test-results/
+
+# Reconstructed from the release pinned in atlas-assets/
+/maps/Experimental-December-2026.webp
+/maps/Experimental-December-2026.mini.webp
+/tile-sources/Experimental-December-2026/6.webps
+/tile-sources/Experimental-December-2026/7.webps

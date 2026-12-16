@@ -1,6 +1,6 @@
 # Keep large map revisions outside Git
 
-The optional release loader handles the December atlas layout with detail levels 6 and 7. An empty or absent `atlas-assets` directory retains the existing build. The site still serves full and miniature WebPs and ordinary XYZ tiles from its own origin. Release storage is only a build input. It is unsuitable for confidential drafts. Keep unpublished continents and review files off the public repository.
+The release loader handles the December atlas layout with detail levels 6 and 7. December is active. Other maps keep their current build inputs. The site still serves full and miniature WebPs and ordinary XYZ tiles from its own origin. Release storage is only a build input. It is unsuitable for confidential drafts. Keep unpublished continents and review files off the public repository.
 
 ## Build locally
 
