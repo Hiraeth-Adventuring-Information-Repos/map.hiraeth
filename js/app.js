@@ -756,6 +756,7 @@ function clearTransientMapSearchParams(search = window.location.search) {
     const params = new URLSearchParams(search);
     [
         'view',
+        'infrastructure',
         'poi',
         'region',
         'line',
@@ -7151,6 +7152,7 @@ function clearShareTargetSearchParams(searchParams) {
     if (!(searchParams instanceof URLSearchParams)) return;
     [
         'view',
+        'infrastructure',
         'poi',
         'region',
         'line',
@@ -7598,6 +7600,7 @@ function replaceMapHistoryState(mapId, updateHash = true) {
 }
 
 function resetMapState() {
+    window.AtlasInfrastructure?.clear();
     mapNotice.hidden = true;
     if (typeof travelPlanner !== 'undefined') travelPlanner?.reset();
     if (typeof cityAddresses !== 'undefined') cityAddresses?.load({});
@@ -7828,6 +7831,7 @@ function renderMapFeatures(selectedMap, requestedMapId) {
     updateEncounterSelect();
     updateTravelTime();
     populateFilters(visiblePointsCache, requestedMapId);
+    window.AtlasInfrastructure?.mount(map, requestedMapId);
 
     populatePOIsOnMap(selectedMap);
 

@@ -35,6 +35,7 @@ const runtimeAssetFiles = [
     appConfigPath,
     'js/shared-utils.js',
     'js/campaign-journeys.js',
+    'js/infrastructure.js',
     'js/travel-network.js',
     'js/city-addresses.js',
     'js/libs/leaflet.js',
@@ -92,6 +93,7 @@ const pagesRuntimeMinifyFiles = [
     { relativePath: appConfigPath, loader: 'js', target: 'es2020' },
     { relativePath: 'js/app.js', loader: 'js', target: 'es2020' },
     { relativePath: 'js/campaign-journeys.js', loader: 'js', target: 'es2020' },
+    { relativePath: 'js/infrastructure.js', loader: 'js', target: 'es2020' },
     { relativePath: 'js/city-addresses.js', loader: 'js', target: 'es2020' },
     { relativePath: 'js/travel-network.js', loader: 'js', target: 'es2020' },
     { relativePath: 'js/shared-utils.js', loader: 'js', target: 'es2020' },
@@ -569,6 +571,11 @@ function collectPublicMapAssetFiles() {
             mapDocument = readMapDocument(dataUrl);
         }
         const publicMap = mapDocument ? { ...node, ...mapDocument } : node;
+        if (publicMap.id === 'Experimental-December-2026') {
+            const layer = 'maps/infrastructure/Experimental-December-2026.json';
+            assertPublicMapData(JSON.parse(fs.readFileSync(resolveRepoPath(layer), 'utf8')), layer);
+            addPublicAssetPath(assetPaths, layer);
+        }
         const tiled = hasGeneratedTileSource(publicMap);
         addMapImageAssetPaths(assetPaths, publicMap, {
             includeFullImages: !tiled || publicMap.publishFullImage === true,

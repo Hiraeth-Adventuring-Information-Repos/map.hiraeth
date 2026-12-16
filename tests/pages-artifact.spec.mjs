@@ -25,6 +25,40 @@ test.describe('built routing payloads', () => {
             await expect(page.locator('#loading-indicator')).toBeHidden();
         }
 
+        test('December infrastructure loads on demand and clears when switching maps', async ({ page }) => {
+            let requests = 0;
+            page.on('request', r => { if (r.url().includes('/maps/infrastructure/')) requests++; });
+            const count = prefix => page.evaluate(text => {
+                let total = 0;
+                map.eachLayer(layer => {
+                    if (layer.getTooltip?.()?.getContent()?.textContent?.startsWith(text)) total++;
+                });
+                return total;
+            }, prefix);
+            await open(page, '#Experimental-December-2026-s=c');
+            const toggle = page.locator('#layer-infrastructure');
+            await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+            expect(requests).toBe(0);
+            await page.evaluate(() => { unlockAdvancedControls('test'); setMapBlurbVisible(false); });
+            await page.locator('#toggle-filters-btn').click();
+            await toggle.click();
+            await expect.poll(() => count('Railways ·')).toBe(23);
+            await expect.poll(() => count('Shipping · Apsley – Damietta')).toBe(1);
+            await page.locator('[data-network="Rail"]').click();
+            await expect.poll(() => count('Railways ·')).toBe(0);
+            expect(await count('Telegraph ·')).toBe(23);
+            await page.locator('#reset-layers').click();
+            await expect.poll(() => count('Telegraph ·')).toBe(0);
+            await toggle.click();
+            await expect.poll(() => count('Railways ·')).toBe(23);
+            expect(requests).toBe(1);
+            await page.evaluate(() => loadMap('Astrousia'));
+            await expect(toggle).toHaveCount(0);
+            expect(await count('Railways ·')).toBe(0);
+            await open(page, '?infrastructure=1#Experimental-December-2026-s=c');
+            await expect.poll(() => count('Shipping · Apsley – Damietta')).toBe(1);
+        });
+
         test('December world opens unmarked and can show island chains together', async ({ page }) => {
             await open(page, '#Experimental-December-2026-s=c');
             const state = () => page.evaluate(() => ({

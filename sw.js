@@ -19,6 +19,7 @@ const DEFAULT_VERSIONED_SHELL_ASSETS = [
     'js/app-config.js',
     'js/shared-utils.js',
     'js/campaign-journeys.js',
+    'js/infrastructure.js',
     'js/libs/leaflet.js',
     'js/libs/lucide.min.js',
     'js/libs/purify.min.js',

@@ -19,7 +19,7 @@
 
     function getDefaultAssetsConfig() {
         return {
-                version: '0.1.102',
+                version: '0.1.103',
                 stylesheets: [
                     'css/leaflet.css',
                     'css/style.css',
@@ -34,6 +34,7 @@
                     'js/starfield.js',
                     'js/shared-utils.js',
                     'js/campaign-journeys.js',
+                    'js/infrastructure.js',
                     'js/travel-network.js',
                     'js/city-addresses.js',
                     'js/app.js'
@@ -133,6 +134,7 @@
                         'js/app-config.js',
                         'js/shared-utils.js',
                         'js/campaign-journeys.js',
+                        'js/infrastructure.js',
                         'js/libs/leaflet.js',
                         'js/libs/lucide.min.js',
                         'js/libs/purify.min.js',
