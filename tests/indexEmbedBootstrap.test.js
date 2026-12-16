@@ -99,15 +99,12 @@ async function createStartupDom(url, errors = []) {
 async function main() {
     const defaultDom = await createStartupDom('http://127.0.0.1:4175/');
     const defaultChooser = defaultDom.window.document.getElementById('map-chooser');
-    assert.equal(defaultDom.window.__INITIAL_MAP_CHOOSER_OPEN__, false);
-    assert.equal(defaultChooser.hidden, true, 'default route should start map-first with Atlas as primary navigation.');
-    assert.equal(defaultChooser.getAttribute('aria-hidden'), 'true');
-    assert.equal(defaultDom.window.document.body.classList.contains('map-chooser-open'), false);
-    assert.notEqual(
-        defaultDom.window.getComputedStyle(defaultDom.window.document.querySelector('.container')).display,
-        'none',
-        'default route should paint the map shell immediately.'
-    );
+    assert.equal(defaultDom.window.location.href, 'http://127.0.0.1:4175/?gallery=true');
+    assert.equal(defaultDom.window.history.length, 1);
+    assert.equal(defaultDom.window.__INITIAL_MAP_CHOOSER_OPEN__, true);
+    assert.equal(defaultChooser.hidden, false);
+    assert.equal(defaultChooser.getAttribute('aria-hidden'), 'false');
+    assert.equal(defaultDom.window.document.body.classList.contains('map-chooser-open'), true);
     defaultDom.window.close();
 
     const galleryDom = await createStartupDom('http://127.0.0.1:4175/?gallery=true');

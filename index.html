@@ -77,6 +77,10 @@
             return { ...source, id, firstTileZoom };
         };
 
+        if (window.location.pathname === "/" && !window.location.search && !window.location.hash) {
+            window.history.replaceState(window.history.state, "", "?gallery=true");
+        }
+
         (function preloadDirectMapAssets() {
             const version = encodeURIComponent(window.APP_ASSET_VERSION || "0");
             const appendPreload = (href, as, options = {}) => {
