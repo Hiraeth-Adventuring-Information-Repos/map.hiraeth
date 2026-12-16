@@ -21,6 +21,7 @@ let currentRegionGroup = null;
 let regionHoverOverlay = null;
 let regionHoverStripe = null;
 let hoveredRegion = null;
+let savedOverlayState = null;
 let regionsVisible = true; // Overall region visibility toggle
 let currentRoadGroup = null; // Holds currently displayed road layers (and lines)
 const currentJourneyLayers = new Map();
@@ -928,12 +929,15 @@ function buildPopupHeader(data, type, safePronunciation) {
     if (safePronunciation) {
         headerHtml += `<p style="margin-top: -10px; margin-bottom: 5px;"><em>${safePronunciation}</em></p>`;
     }
-    if (routingExperimentEnabled && data.address && data.buildingId) {
-        const buildingId = escapeHtml(data.buildingId);
-        headerHtml += `<div class="city-address-popup"><p>${escapeHtml(data.address)}</p><div class="city-address-actions"><button type="button" data-popup-action="address-directions" data-building-id="${buildingId}" data-role="from">Directions from here</button><button type="button" data-popup-action="address-directions" data-building-id="${buildingId}" data-role="to">Directions to here</button></div></div>`;
-    } else if (routingExperimentEnabled && data.travelNodeId) {
-        const travelNodeId = escapeHtml(data.travelNodeId);
-        headerHtml += `<div class="city-address-popup"><div class="city-address-actions"><button type="button" data-popup-action="address-directions" data-travel-node-id="${travelNodeId}" data-role="from">Directions from here</button><button type="button" data-popup-action="address-directions" data-travel-node-id="${travelNodeId}" data-role="to">Directions to here</button></div></div>`;
+    const hasAddress = data.address && data.buildingId;
+    if (routingExperimentEnabled && (hasAddress || data.travelNodeId)) {
+        const address = hasAddress ? `<p>${escapeHtml(data.address)}</p>` : '';
+        const attr = hasAddress ? 'data-building-id' : 'data-travel-node-id';
+        const id = escapeHtml(hasAddress ? data.buildingId : data.travelNodeId);
+        const buttons = ['from', 'to'].map(role =>
+            `<button type="button" data-popup-action="address-directions" ${attr}="${id}" data-role="${role}">Directions ${role} here</button>`
+        ).join('');
+        headerHtml += `<div class="city-address-popup">${address}<div class="city-address-actions">${buttons}</div></div>`;
     }
     const linkedMap = resolveLinkedMapData(data);
     if (linkedMap) {
@@ -2543,16 +2547,18 @@ function syncMobileDockState() {
     }
 }
 
+const mapControlSelector = '.leaflet-control, .map-control-button, #toggle-sidebar-btn, #mobile-info-help-btn, #mobile-tools-launcher-btn, #mobile-dock, #mobile-search-card, #mobile-tools-card, #sidebar, #feature-detail-sheet, #map-blurb, #travel-panel, .modal-overlay, .modal-content';
+
 function markControlTouch(event) {
     const target = event?.target;
     if (!(target instanceof Element)) return;
-    if (!target.closest('.leaflet-control, .map-control-button, #toggle-sidebar-btn, #mobile-info-help-btn, #mobile-tools-launcher-btn, #mobile-dock, #mobile-search-card, #mobile-tools-card, #sidebar, #feature-detail-sheet, #map-blurb, #travel-panel, #sidebar-backdrop, .modal-overlay, .modal-content')) return;
+    if (!target.closest(mapControlSelector + ', #sidebar-backdrop')) return;
     lastControlTouchAt = Date.now();
 }
 
 function shouldIgnoreMapPointerEvent(event, { ignoreRecentControlTouch = true } = {}) {
     const target = event?.originalEvent?.target;
-    if (target instanceof Element && target.closest('.leaflet-control, .map-control-button, #toggle-sidebar-btn, #mobile-info-help-btn, #mobile-tools-launcher-btn, #mobile-dock, #mobile-search-card, #mobile-tools-card, #sidebar, #feature-detail-sheet, #map-blurb, #travel-panel, .modal-overlay, .modal-content')) {
+    if (target instanceof Element && target.closest(mapControlSelector)) {
         return true;
     }
     if (ignoreRecentControlTouch && isMobileLayoutActive && (Date.now() - lastControlTouchAt) < 150) {
@@ -7806,6 +7812,13 @@ function abortMapLoad(options = {}) {
 }
 
 function renderMapFeatures(selectedMap, requestedMapId) {
+    if (selectedMap.startUnmarked) {
+        savedOverlayState ??= [markersVisible, regionsVisible];
+        markersVisible = regionsVisible = false;
+    } else if (savedOverlayState) {
+        [markersVisible, regionsVisible] = savedOverlayState;
+        savedOverlayState = null;
+    }
     visiblePointsCache = getVisiblePoints(selectedMap);
     visibleRegionsCache = getVisibleRegions(selectedMap);
     visibleLinesCache = getVisibleLines(selectedMap);
@@ -8428,7 +8441,9 @@ function addRegionsToMap(mapId) {
             return;
         }
 
-        const polygon = L.polygon(region.coordinates, {
+        // Leaflet uses even-odd fill for disjoint islands and interior holes.
+        const rings = region.additionalRings ? [region.coordinates, ...region.additionalRings] : region.coordinates;
+        const polygon = L.polygon(rings, {
             color: region.color || '#3388ff',
             fillColor: region.fillColor || '#3388ff',
             fillOpacity: regionsVisible ? (region.fillOpacity || 0.2) : 0, // Initial opacity based on toggle
@@ -9522,6 +9537,10 @@ if (customZoomOutBtn) {
 
 // --- Marker Toggle Button Logic ---
 function syncOverlayButtons() {
+    if (currentMapData?.startUnmarked && currentRoadGroup) {
+        if (regionsVisible) currentRoadGroup.addTo(map);
+        else currentRoadGroup.removeFrom(map);
+    }
     const visible = markersVisible || regionsVisible;
     toggleMarkersBtn.title = visible ? 'Hide places and boundaries' : 'Show places and boundaries';
     toggleMarkersBtn.setAttribute('aria-label', toggleMarkersBtn.title);

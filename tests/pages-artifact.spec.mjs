@@ -25,6 +25,25 @@ test.describe('built routing payloads', () => {
             await expect(page.locator('#loading-indicator')).toBeHidden();
         }
 
+        test('December world opens unmarked and can show island chains together', async ({ page }) => {
+            await open(page, '#Experimental-December-2026-s=c');
+            const state = () => page.evaluate(() => ({
+                id: currentlyLoadedMapId,
+                places: markersVisible,
+                boundaries: regionsVisible,
+                roads: map.hasLayer(currentRoadGroup)
+            }));
+            await expect.poll(state).toEqual({
+                id: 'Experimental-December-2026', places: false, boundaries: false, roads: false
+            });
+            await page.evaluate(() => document.querySelector('#toggle-markers-btn').click());
+            await expect.poll(state).toMatchObject({ places: true, boundaries: true, roads: true });
+            expect(await page.evaluate(() => currentRegionGroup.getLayers().some(p =>
+                p.regionData.additionalRings?.length > 1 &&
+                p.getLatLngs().length === p.regionData.additionalRings.length + 1
+            ))).toBe(true);
+        });
+
         async function expectReachable(control) {
             await expect(control).toBeVisible();
             await expect.poll(() => control.evaluate(el => {

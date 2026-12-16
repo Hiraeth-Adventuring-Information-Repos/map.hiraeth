@@ -162,6 +162,17 @@ function validateRegion(region, context) {
         addError(`${context}: expected an object`);
         return;
     }
+    if (region.additionalRings !== undefined) {
+        if (!Array.isArray(region.additionalRings)) {
+            addError(`${context}.additionalRings: expected an array`);
+        } else {
+            region.additionalRings.forEach((ring, r) => {
+                const label = `${context}.additionalRings[${r}]`;
+                if (!Array.isArray(ring) || ring.length < 3) return addError(`${label}: expected a polygon ring`);
+                ring.forEach((point, i) => assertCoordinatePair(point, `${label}[${i}]`));
+            });
+        }
+    }
     assertNonEmptyString(region.name, `${context}.name`);
     if (!Array.isArray(region.coordinates)) {
         addError(`${context}.coordinates: expected an array`);

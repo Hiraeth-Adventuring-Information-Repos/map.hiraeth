@@ -190,5 +190,13 @@
     "name": "Fair Test Map (August 2025)",
     "dataUrl": "maps/DEV-2025-08-Fair-Content.json",
     "group": "Recent"
+  },
+  {
+    "id": "Experimental-December-2026",
+    "order": 15,
+    "parentId": "IRL Old Maps",
+    "name": "Experimental December 2026",
+    "dataUrl": "maps/Experimental-December-2026.json",
+    "group": "Recent"
   }
 ]
