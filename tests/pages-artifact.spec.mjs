@@ -17,6 +17,26 @@ test.describe('built routing payloads', () => {
     });
     test.afterAll(async () => { if (builtServer) await new Promise(resolve => builtServer.close(resolve)); });
 
+    test('Night Sky works by direct link only on mobile', async ({ page }) => {
+        await page.setViewportSize({ width: 375, height: 812 });
+        await page.goto(builtBase + '/?gallery=true');
+        await expect(page.locator('.map-chooser-card').first()).toBeVisible();
+        await expect(page.locator('a[href*="night-sky"]')).toHaveCount(0);
+        await page.goto(builtBase + '/night-sky.html');
+        await expect(page.locator('#site option')).toHaveCount(36);
+        await expect(page.locator('#moons > div')).toHaveCount(1);
+        await expect(page.locator('#moons')).toContainText('Loron');
+        await page.selectOption('#site', 'Damietta');
+        await expect(page.locator('#terrainNote')).toContainText('Damietta');
+        await page.click('#prev');
+        await expect(page.locator('#moment')).toContainText('30 Nocturum 79 BEC');
+        await page.click('#display summary');
+        await page.uncheck('#lines');
+        await page.click('#calendar button:last-child');
+        await expect(page.locator('#day')).toHaveValue('30');
+        expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+    });
+
     test.describe('Atlas navigation and map tools', () => {
         test.use({ reducedMotion: 'reduce' });
         async function open(page, target = '#main_continent-s=o') {

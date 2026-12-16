@@ -10,6 +10,7 @@ const requiredPagesFiles = [
     '.nojekyll',
     'CNAME',
     'index.html',
+    'night-sky.html',
     'site.config.json',
     'js/travel-network.js',
     'js/city-addresses.js',

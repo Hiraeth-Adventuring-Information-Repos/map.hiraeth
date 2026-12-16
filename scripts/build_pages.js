@@ -15,6 +15,7 @@ const appConfigPath = 'js/app-config.js';
 
 const runtimeFiles = [
     'index.html',
+    'night-sky.html',
     'CNAME',
     'sw.js',
     'favicon-16x16.png',
