@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T01:01:18.341Z",
+  "generatedAt": "2026-12-16T02:20:23.380Z",
   "tree": [
     {
       "type": "folder",
@@ -600,11 +600,13 @@
           "tileSource": {
             "type": "xyz",
             "urlTemplate": "tile/Experimental-December-2026/{z}/{x}/{y}.webp",
-            "tileSize": 256,
+            "tileSize": 512,
             "minZoom": 1,
-            "maxZoom": 6,
-            "leafletNativeZoom": 0,
-            "zoomOffset": 6
+            "maxZoom": 7,
+            "leafletNativeZoom": 2,
+            "zoomOffset": 5,
+            "quality": 94,
+            "detailLevels": 2
           },
           "latLonBounds": {
             "west": -180,

@@ -161,12 +161,13 @@ function validateDist(options = {}) {
         const invalidMaps = (tileManifest.maps || []).filter((manifestMap) => {
             const maxZoom = Number(manifestMap?.tileSource?.maxZoom);
             const expectedQuality = Number(manifestMap?.tileSource?.quality);
+            const detailScale = 2 ** (manifestMap?.tileSource?.detailLevels || 0);
             const nativeLevel = Array.isArray(manifestMap?.levels)
                 ? manifestMap.levels.find((level) => Number(level?.z) === maxZoom)
                 : null;
             return !nativeLevel ||
-                Number(nativeLevel.scaledWidth) !== Number(manifestMap.width) ||
-                Number(nativeLevel.scaledHeight) !== Number(manifestMap.height) ||
+                Number(nativeLevel.scaledWidth) !== Number(manifestMap.width) * detailScale ||
+                Number(nativeLevel.scaledHeight) !== Number(manifestMap.height) * detailScale ||
                 Number(nativeLevel.quality) !== expectedQuality;
         });
         if (invalidMaps.length > 0) {

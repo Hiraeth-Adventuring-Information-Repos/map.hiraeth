@@ -3593,8 +3593,9 @@ function getIdleTileWarmupCandidates(mapInfo, tileLayer, tileSource, maxCandidat
     if (zoomDelta <= 0) return [];
 
     const descendantScale = Math.pow(2, zoomDelta);
-    const maxColumns = Math.ceil(sourceWidth / tileSource.tileSize);
-    const maxRows = Math.ceil(sourceHeight / tileSource.tileSize);
+    const detailScale = 2 ** (tileSource.leafletNativeZoom || 0);
+    const maxColumns = Math.ceil(sourceWidth * detailScale / tileSource.tileSize);
+    const maxRows = Math.ceil(sourceHeight * detailScale / tileSource.tileSize);
     // ⚡ Bolt: Replaced multiple Math.max/min spreads and .map() with a single for loop to eliminate 4x redundant array allocations.
     let minVisibleX = Infinity;
     let maxVisibleX = -Infinity;
@@ -3714,7 +3715,7 @@ function showIdleDetailTileLayer(mapInfo, tileSource, generation) {
         zoomOffset: tileSource.zoomOffset,
         sourceWidth: mapInfo.width,
         sourceHeight: mapInfo.height,
-        sourceMaxZoom: tileSource.maxZoom,
+        sourceMaxZoom: tileSource.zoomOffset,
         bounds: L.latLngBounds(currentBounds),
         noWrap: true,
         keepBuffer: 0,
@@ -3996,7 +3997,7 @@ function createMapBaseLayer(selectedMap, mapImageUrl, bounds) {
                 zoomOffset: tileSource.zoomOffset,
                 sourceWidth: selectedMap.width,
                 sourceHeight: selectedMap.height,
-                sourceMaxZoom: tileSource.maxZoom,
+                sourceMaxZoom: tileSource.zoomOffset,
                 bounds: L.latLngBounds(bounds),
                 noWrap: true,
                 keepBuffer: 2,

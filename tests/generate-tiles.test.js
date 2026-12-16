@@ -83,6 +83,15 @@ assert.deepEqual(
     ]
 );
 
+{
+    const detail = { ...tileSource, tileSize: 512, maxZoom: 7, leafletNativeZoom: 2, zoomOffset: 5, detailLevels: 2 };
+    const plan = computeTileLevelPlan({ width: 16380, height: 8190, tileSource: detail });
+    assert.deepEqual(plan.levels.slice(-3).map(l => [l.scaledWidth, l.scaledHeight, l.columns, l.rows]), [
+        [16380, 8190, 32, 16], [32760, 16380, 64, 32], [65520, 32760, 128, 64]
+    ]);
+    assert.throws(() => normalizeTileSource({ ...detail, zoomOffset: 7 }), /Detail levels/);
+}
+
 assert.equal(normalizeTileSource({ type: 'xyz', urlTemplate: 'tile/map/{z}/{x}.webp', tileSize: 256, minZoom: 0, maxZoom: 1 }), null);
 assert.equal(computeTileLevelPlan({ width: 0, height: 100, tileSource }), null);
 

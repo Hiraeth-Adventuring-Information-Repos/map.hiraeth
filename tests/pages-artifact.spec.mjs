@@ -36,6 +36,12 @@ test.describe('built routing payloads', () => {
             await expect.poll(state).toEqual({
                 id: 'Experimental-December-2026', places: false, boundaries: false, roads: false
             });
+            // The southern island crosses row 49 at native zoom. A row count
+            // derived from the overview alone would request a negative tile.
+            await page.evaluate(() => map.setView([1860, 12866], 2, { animate: false }));
+            await expect(page.locator('.leaflet-tile-loaded[src*="Experimental-December-2026/7/100/49.webp"]').first()).toBeVisible();
+            await page.evaluate(() => map.setView([5980, 8350], 1, { animate: false }));
+            await expect(page.locator('.leaflet-tile-loaded[src*="Experimental-December-2026/6/32/8.webp"]').first()).toBeVisible();
             await page.evaluate(() => document.querySelector('#toggle-markers-btn').click());
             await expect.poll(state).toMatchObject({ places: true, boundaries: true, roads: true });
             expect(await page.evaluate(() => currentRegionGroup.getLayers().some(p =>

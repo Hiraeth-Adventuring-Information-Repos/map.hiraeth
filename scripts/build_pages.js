@@ -571,7 +571,7 @@ function collectPublicMapAssetFiles() {
         const publicMap = mapDocument ? { ...node, ...mapDocument } : node;
         const tiled = hasGeneratedTileSource(publicMap);
         addMapImageAssetPaths(assetPaths, publicMap, {
-            includeFullImages: !tiled,
+            includeFullImages: !tiled || publicMap.publishFullImage === true,
             requirePreview: tiled
         });
         // Only collect overview siblings of tiled images in the public atlas.

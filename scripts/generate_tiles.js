@@ -58,6 +58,11 @@ function normalizeTileSource(tileSource) {
     const minZoom = toNonNegativeInteger(tileSource.minZoom, Math.max(0, maxZoom - 4));
     if (minZoom > maxZoom) return null;
 
+    const detailLevels = toNonNegativeInteger(tileSource.detailLevels, 0);
+    if (detailLevels && (detailLevels > maxZoom - minZoom ||
+        tileSource.leafletNativeZoom !== detailLevels || tileSource.zoomOffset !== maxZoom - detailLevels)) {
+        throw new Error('Detail levels must match Leaflet native zoom and zoom offset.');
+    }
     const quality = toWebpQuality(tileSource.quality, defaultQuality);
     return {
         type,
@@ -65,6 +70,7 @@ function normalizeTileSource(tileSource) {
         tileSize,
         minZoom,
         maxZoom,
+        ...(detailLevels && { detailLevels }),
         quality,
         overviewQuality: Math.min(
             quality,
@@ -100,7 +106,7 @@ function computeTileLevelPlan(mapDocument, tileSource = normalizeTileSource(mapD
     const levels = [];
     let totalTiles = 0;
     for (let z = tileSource.minZoom; z <= tileSource.maxZoom; z += 1) {
-        const scale = Math.pow(2, z - tileSource.maxZoom);
+        const scale = Math.pow(2, z - tileSource.maxZoom + (tileSource.detailLevels || 0));
         const scaledWidth = Math.max(1, Math.ceil(width * scale));
         const scaledHeight = Math.max(1, Math.ceil(height * scale));
         const columns = Math.ceil(scaledWidth / tileSource.tileSize);
@@ -187,6 +193,8 @@ function collectTileJobs(root = repoRoot) {
         if (!plan || !plan.mapId || !plan.imageUrl || jobsById.has(plan.mapId)) return;
         jobsById.set(plan.mapId, {
             ...plan,
+            detailFiles: Object.fromEntries(plan.levels.filter(level => level.scale > 1).map(level =>
+                [level.z, resolveSafeRepoPath(root, `tile-sources/${plan.mapId}/${level.z}.webps`)])),
             sourceImagePath: resolveSafeRepoPath(root, plan.imageUrl, { forImageMagick: true })
         });
     });
@@ -216,6 +224,7 @@ function getTileJobFingerprint(job) {
     hash.update(tileRendererVersion);
     hash.update(serializeTileJobForFingerprint(job));
     hash.update(fs.readFileSync(job.sourceImagePath));
+    for (const input of Object.values(job.detailFiles || {})) hash.update(fs.readFileSync(input));
     return hash.digest('hex');
 }
 
@@ -369,7 +378,29 @@ function validateTileSourceDimensions(jobs, options = {}) {
     });
 }
 
+// Above the single-image resolution, consume the original survey tiles.
+// Each stream contains complete RIFF WebPs in row-major order, without filenames.
+function extractDetailLevel(job, level, mapOutputDir) {
+    const bytes = fs.readFileSync(job.detailFiles[level.z]);
+    let start = 0;
+    for (let y = 0; y < level.rows; y++) {
+        for (let x = 0; x < level.columns; x++) {
+            const end = start + 8 + bytes.readUInt32LE(start + 4);
+            if (end > bytes.length || end < start + 20 || bytes.toString('ascii', start, start + 4) !== 'RIFF' ||
+                bytes.toString('ascii', start + 8, start + 12) !== 'WEBP') {
+                throw new Error(`${job.mapId}: invalid WebP at ${level.z}/${x}/${y}`);
+            }
+            const folder = path.join(mapOutputDir, String(level.z), String(x));
+            if (!y) fs.mkdirSync(folder, { recursive: true });
+            fs.writeFileSync(path.join(folder, `${y}.webp`), bytes.subarray(start, end));
+            start = end;
+        }
+    }
+    if (start !== bytes.length) throw new Error(`${job.mapId}: unexpected extra data for zoom ${level.z}`);
+}
+
 function renderTileLevel(job, level, mapOutputDir, options) {
+    if (level.scale > 1) return extractDetailLevel(job, level, mapOutputDir);
     const levelTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `map-hiraeth-tiles-${job.mapId}-${level.z}-`));
 
     try {
@@ -418,6 +449,7 @@ function createTileManifestMap(job, fingerprint) {
             tileSize: job.tileSource.tileSize,
             minZoom: job.tileSource.minZoom,
             maxZoom: job.tileSource.maxZoom,
+            ...(job.tileSource.detailLevels && { detailLevels: job.tileSource.detailLevels }),
             overviewQuality: job.tileSource.overviewQuality,
             quality: job.tileSource.quality
         },
