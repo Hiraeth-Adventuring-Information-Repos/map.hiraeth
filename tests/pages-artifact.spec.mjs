@@ -59,6 +59,41 @@ test.describe('built routing payloads', () => {
             await expect.poll(() => count('Shipping · Apsley – Damietta')).toBe(1);
         });
 
+        test('December crossing has a wide invisible target and hides with places and boundaries', async ({ page }) => {
+            await open(page, '?infrastructure=1#Experimental-December-2026-s=c');
+            const master = page.locator('#toggle-markers-btn');
+            const layer = page.locator('#layer-infrastructure');
+            await expect(page.locator('[data-network="Rail"]')).toHaveCount(1);
+            await expect(master).toHaveAttribute('aria-label', 'Hide places and boundaries');
+            const point = await page.evaluate(() => {
+                unlockAdvancedControls('test');
+                setMapBlurbVisible(false);
+                const midpoint = [3782.324, 10855.586];
+                map.setView(midpoint, -1, { animate: false });
+                const pos = map.latLngToContainerPoint(midpoint);
+                const box = map.getContainer().getBoundingClientRect();
+                // Six pixels off the centerline, beyond the painted stroke.
+                return [box.x + pos.x - 4, box.y + pos.y + 5];
+            });
+            await page.mouse.move(...point);
+            await expect(page.locator('.leaflet-tooltip').filter({ hasText: 'Apsley – Damietta' })).toContainText('70 days');
+            await page.mouse.click(...point);
+            await expect(page.locator('.leaflet-popup-content')).toContainText('70 days');
+            await master.click();
+            await expect(layer).toHaveAttribute('aria-pressed', 'false');
+            await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+            await expect(page.locator('#mobile-markers-btn')).toHaveAttribute('aria-pressed', 'false');
+            await expect(master).toHaveAttribute('aria-label', 'Show places and boundaries');
+            await master.click();
+            await expect(layer).toHaveAttribute('aria-pressed', 'false');
+            await page.locator('#toggle-filters-btn').click();
+            await layer.click();
+            await page.locator('#layer-places').click();
+            await expect(layer).toHaveAttribute('aria-pressed', 'true');
+            await page.locator('#layer-regions').click();
+            await expect(layer).toHaveAttribute('aria-pressed', 'false');
+        });
+
         test('December world opens unmarked and can show island chains together', async ({ page }) => {
             await open(page, '#Experimental-December-2026-s=c');
             const state = () => page.evaluate(() => ({

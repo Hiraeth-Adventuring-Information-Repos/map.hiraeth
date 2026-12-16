@@ -21,6 +21,7 @@ let currentRegionGroup = null;
 let regionHoverOverlay = null;
 let regionHoverStripe = null;
 let hoveredRegion = null;
+const network = window.AtlasInfrastructure;
 let savedOverlayState = null;
 let regionsVisible = true; // Overall region visibility toggle
 let currentRoadGroup = null; // Holds currently displayed road layers (and lines)
@@ -2436,7 +2437,7 @@ function syncMobileSheetActionState(visibilityState) {
     if (mobileDirectionsBtn) mobileDirectionsBtn.hidden = !visibilityState.showMobileDirectionsAction;
     syncMobileUtilityButton(mobileMarkersBtn, {
         visible: visibilityState.showMobileMarkersAction,
-        pressed: markersVisible || regionsVisible,
+        pressed: overlaysVisible(),
         disabled: visibilityState.mobileMarkersDisabled
     });
     syncMobileUtilityButton(mobileFiltersBtn, {
@@ -5677,13 +5678,13 @@ document.getElementById('close-layers').addEventListener('click', () => {
 placesLayer.addEventListener('click', () => {
     markersVisible = !markersVisible;
     updateVisibleMarkersAndSearch();
-    syncOverlayButtons();
+    syncOverlayButtons(true);
 });
 regionsLayer.addEventListener('click', () => {
     regionsVisible = !regionsVisible;
     updateVisibleRegions();
     updateActiveFilterChips();
-    syncOverlayButtons();
+    syncOverlayButtons(true);
 });
 
 if (searchRefineFiltersBtn) {
@@ -7600,7 +7601,7 @@ function replaceMapHistoryState(mapId, updateHash = true) {
 }
 
 function resetMapState() {
-    window.AtlasInfrastructure?.clear();
+    network?.clear();
     mapNotice.hidden = true;
     if (typeof travelPlanner !== 'undefined') travelPlanner?.reset();
     if (typeof cityAddresses !== 'undefined') cityAddresses?.load({});
@@ -7831,7 +7832,7 @@ function renderMapFeatures(selectedMap, requestedMapId) {
     updateEncounterSelect();
     updateTravelTime();
     populateFilters(visiblePointsCache, requestedMapId);
-    window.AtlasInfrastructure?.mount(map, requestedMapId);
+    network?.mount(map, requestedMapId, syncOverlayButtons);
 
     populatePOIsOnMap(selectedMap);
 
@@ -9541,13 +9542,18 @@ if (customZoomOutBtn) {
 }
 
 // --- Marker Toggle Button Logic ---
-function syncOverlayButtons() {
+function overlaysVisible() {
+    return markersVisible || regionsVisible || network?.active;
+}
+
+function syncOverlayButtons(hideIfEmpty = false) {
+    if (hideIfEmpty && !markersVisible && !regionsVisible) network?.hide();
     if (currentMapData?.startUnmarked && currentRoadGroup) {
         if (regionsVisible) currentRoadGroup.addTo(map);
         else currentRoadGroup.removeFrom(map);
     }
-    const visible = markersVisible || regionsVisible;
-    toggleMarkersBtn.title = visible ? 'Hide places and boundaries' : 'Show places and boundaries';
+    const visible = overlaysVisible();
+    toggleMarkersBtn.title = (visible ? 'Hide' : 'Show') + ' places and boundaries';
     toggleMarkersBtn.setAttribute('aria-label', toggleMarkersBtn.title);
     toggleMarkersBtn.classList.toggle('markers-hidden', !visible);
     mobileMarkersBtn.classList.toggle('active', visible);
@@ -9555,8 +9561,8 @@ function syncOverlayButtons() {
 }
 
 function toggleMarkersVisibility() {
-    markersVisible = regionsVisible = !(markersVisible || regionsVisible);
-    syncOverlayButtons();
+    markersVisible = regionsVisible = !overlaysVisible();
+    syncOverlayButtons(true);
     updateVisibleRegions();
     updateVisibleMarkersAndSearch();
     trackAnalytics('markers_toggled', { visible: markersVisible });
