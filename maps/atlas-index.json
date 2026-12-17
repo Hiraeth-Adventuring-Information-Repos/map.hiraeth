@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T17:25:38.308Z",
+  "generatedAt": "2026-12-17T17:31:55.057Z",
   "tree": [
     {
       "type": "folder",
@@ -4863,10 +4863,10 @@
     {
       "kind": "poi",
       "id": "poi:Experimental-December-2026:12",
-      "itemId": "Mt. Primo",
+      "itemId": "Pytharos - Grave of Arcana",
       "mapId": "Experimental-December-2026",
       "mapName": "Experimental December 2026",
-      "name": "Mt. Primo",
+      "name": "Pytharos - Grave of Arcana",
       "summary": "This sacred mountain is the very seat of magical power and the fabled death place of a god.",
       "description": "The seat of magical power and the death place of Arcana.",
       "typeLabel": "Mountain",
@@ -6090,9 +6090,9 @@
       "itemId": "region-the-ashen-lands---egna",
       "mapId": "Experimental-December-2026",
       "mapName": "Experimental December 2026",
-      "name": "The Ashen Lands - Egna",
-      "summary": "The Ashen Lands of Egna are the broken, uninhabitable remnants of a great cataclysm, a scarred island perpetually bleeding lava from its fractured heart.",
-      "description": "Egna, the Ashen Lands, is not a land but a gaping wound upon the world. A great, bleeding artery of magma flows from its shattered core, carving a path through a landscape of splintered basalt and razor-sharp obsidian. Constant ashfall from its countless vents chokes the sky, blanketing the scarred terrain in a perpetual grey twilight. The air is a toxic brew of sulfur and heat, and the ground trembles with the death throes of a land that has torn itself apart, a desolate and broken remnant of a forgotten cataclysm utterly hostile to life.",
+      "name": "Iskara - The Ashen Lands",
+      "summary": "The Ashen Lands of Iskara are the broken, uninhabitable remnants of a great cataclysm, a scarred island perpetually bleeding lava from its fractured heart.",
+      "description": "Iskara, the Ashen Lands, is not a land but a gaping wound upon the world. A great, bleeding artery of magma flows from its shattered core, carving a path through a landscape of splintered basalt and razor-sharp obsidian. Constant ashfall from its countless vents chokes the sky, blanketing the scarred terrain in a perpetual grey twilight. The air is a toxic brew of sulfur and heat, and the ground trembles with the death throes of a land that has torn itself apart, a desolate and broken remnant of a forgotten cataclysm utterly hostile to life.",
       "typeLabel": "Ashen Lands",
       "visibility": "public"
     },
