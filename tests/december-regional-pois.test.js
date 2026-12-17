@@ -9,6 +9,10 @@ test('December covers the regional charts without duplicating shared places', ()
         for (const place of require('../maps/' + source + '.json').pointsOfInterest) {
             const name = place.name === 'Fractured Point' ? 'The Fractured Point' : place.name;
             const matches = world.pointsOfInterest.filter(p => p.name === name);
+            if (source === 'Cursed-Old-Lin' && place.type === 'Unknown') {
+                assert.equal(matches.length, 0, name);
+                continue;
+            }
             assert.equal(matches.length, 1, name);
             const [p] = matches;
             const [y, x] = p.coords;

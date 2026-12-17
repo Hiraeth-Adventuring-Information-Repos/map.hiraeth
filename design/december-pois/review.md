@@ -4,9 +4,9 @@ The original 51 markers retain their positions and route links. Castgate, Morana
 
 | Source | Added | Placement basis |
 | --- | ---: | --- |
-| IceBeach | 16 | Fair survey anchors in Planet Pythia’s december_icebeach.py. Houlen Top and Shiverwallow moved just inside the December coast. |
-| Southern Thalassia | 10 | Fifteen island controls from silver_tears.py. Check island identity before treating these as fixed. The nearest visible land on the zoom 7 tiles can be up to 18 world pixels from the chart position, especially Gales Rest and Talking Stones. Rusty Anchor retains its offshore chart position. |
-| Cursed Oldlin | 39 | Approximate cluster including the original symbol labels. The four lake positions in oldlin.py disagree with the chart. Used Zmeino Ozero as a reference, then compressed the projected offsets to 43% around [6762, 7166] to keep the cluster inside the December border. These are unsuitable for measuring distances. |
+| IceBeach | 16 | Fair survey anchors in Planet Pythia’s december_icebeach.py. Mt. Solaria and Wynwood Peak use local summits at 2,318 m and 932 m in the Fair simulation. Shore settlements follow the lake or sea edge. |
+| Southern Thalassia | 10 | Fifteen island controls from silver_tears.py. Check island identity before treating these as fixed. The nearest visible land on the zoom 7 tiles can be up to 18 world pixels from the chart position, especially Gales Rest and Talking Stones. Rusty Anchor sits just offshore from the beach near Talking Stones. |
+| Cursed Oldlin | 7 | Only named sites with known types. Norst follows the lakeshore. The four lake positions in oldlin.py disagree with the chart. Used Zmeino Ozero as a reference, then compressed the projected offsets to 43% around [6762, 7166] to keep the cluster inside the December border. The other village and camp adjustments favor flatter ground. These are unsuitable for measuring distances. |
 
 Castgate and Stomion have street-level maps. Their city markers already exist. Do not infer individual street addresses from the city centre.
 
