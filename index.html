@@ -394,9 +394,6 @@
         <div class="map-chooser-frame" aria-hidden="true"></div>
         <div class="map-chooser-inner">
             <header class="map-chooser-header">
-                <button id="map-chooser-close-btn" type="button" title="Return to map" aria-label="Return to map">
-                    <i class="ui-icon" data-lucide="x" aria-hidden="true"></i><span>Return to map</span>
-                </button>
                 <h1 id="map-chooser-title">Maps of Hiraeth</h1>
                 <input id="gallery-find" type="search" aria-label="Find a map or year" placeholder="Find a map or year">
             </header>
@@ -436,14 +433,12 @@
                     </button>
                 </div>
             </header>
-            <button id="atlas-path" type="button" title="Reveal current map in the list" hidden></button>
             <input id="atlas-find" type="search" aria-label="Find a map in the Atlas" placeholder="Find a map or year">
             <p id="atlas-empty" role="status" hidden>No maps found</p>
             <section id="sidebar-map-panel" class="sidebar-map-panel" role="region" aria-labelledby="atlas-sidebar-title">
                 <ul id="map-list">
                 </ul>
             </section>
-            <button id="atlas-guide" type="button"><span id="atlas-hint"></span> <strong>Open Guide</strong></button>
             <div class="theme-switch-wrapper">
                 <label class="theme-switch" for="theme-checkbox">
                     <input type="checkbox" id="theme-checkbox" aria-label="Switch to dark theme" title="Switch to dark theme" />

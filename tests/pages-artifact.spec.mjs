@@ -158,21 +158,19 @@ test.describe('built routing payloads', () => {
             })).toBe(true);
         }
 
-        test('a collapsed branch keeps its path and reopening the Atlas restores keyboard focus', async ({ page }) => {
+        test('a collapsed branch is hidden until reopening the Atlas restores keyboard focus', async ({ page }) => {
             await open(page, '#castgate-s=o');
             const row = page.locator('#map-list .active .folder-main-action');
             await page.locator('[data-disclosure="Fair"]').click();
             await expect(row).toBeHidden();
-            await expect(page.locator('#atlas-path')).toHaveText('Fair › IceBeach › Castgate');
-            await page.locator('#atlas-path').click();
-            await expect(row).toBeFocused();
+            await expect(page.locator("#atlas-path")).toHaveCount(0);
             const toggle = page.locator('#toggle-sidebar-btn');
             await toggle.click();
             await expect(toggle).toHaveAccessibleName('Expand Maps sidebar');
             await expect.poll(() => toggle.evaluate(el => {
                 const icon = el.querySelector('.ui-icon').getBoundingClientRect();
                 const button = el.getBoundingClientRect();
-                return icon.left > button.x + button.width / 2;
+                return Math.abs(icon.x + icon.width / 2 - button.x - button.width / 2) < 1 && button.width === button.height;
             })).toBe(true);
             await toggle.press('Enter');
             await expect(row).toBeFocused();
@@ -215,7 +213,7 @@ test.describe('built routing payloads', () => {
             await page.goBack();
             await expect(card).toBeFocused();
             await expect(card).toBeInViewport({ ratio: 0.94 });
-            await expectReachable(page.locator('#map-chooser-close-btn'));
+            await expectReachable(page.locator('#gallery-find'));
         });
 
         test('the closest stacked pins can be selected and edge popups clear the controls', async ({ page }) => {
@@ -608,8 +606,7 @@ test.describe('built routing payloads', () => {
             await page.locator(`.map-chooser-card[data-map-id="${fair}"]`).click();
             await expectMap(page, fair);
             await page.goBack();
-            const close = page.locator('#map-chooser-close-btn');
-            await expect(close).toBeVisible();
+            await expect(page.locator("#gallery-find")).toBeVisible();
             const route = await holdCitySwitch(page);
             await page.goBack();
             await expect(page.locator(`.map-chooser-card[data-map-id="${fair}"]`)).toBeFocused();
@@ -619,7 +616,7 @@ test.describe('built routing payloads', () => {
             await expect(page.locator('#loading-indicator')).toBeHidden();
             expect(await page.evaluate(() => [loadingMapId, loadingProgressInterval, currentlyLoadedMapId]))
                 .toEqual([null, null, fair]);
-            await close.click();
+            await page.keyboard.press("Escape");
             await expectMap(page, fair);
         });
     });

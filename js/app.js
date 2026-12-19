@@ -1318,7 +1318,6 @@ const mobileAtlasCloseBtn = document.getElementById('mobile-atlas-close-btn');
 const toggleBtn = document.getElementById('toggle-sidebar-btn');
 const mapChooserElement = document.getElementById('map-chooser');
 const mapChooserGrid = document.getElementById('map-chooser-grid');
-const mapChooserCloseBtn = document.getElementById('map-chooser-close-btn');
 const mobileDock = document.getElementById('mobile-dock');
 const mobileInfoHelpBtn = document.getElementById('mobile-info-help-btn');
 const mobileToolsLauncherBtn = document.getElementById('mobile-tools-launcher-btn');
@@ -4055,13 +4054,13 @@ function setMapChooserVisible(visible) {
     if (bodyElement) {
         bodyElement.classList.toggle('map-chooser-open', visible);
     }
-    if (visible && mapChooserCloseBtn && typeof mapChooserCloseBtn.focus === 'function') {
+    if (visible) {
         requestAnimationFrame(() => {
             if (mapChooserElement.hidden) return;
             const state = history.state;
             const card = state?.galleryCard && mapChooserGrid.querySelector(`[data-map-id="${CSS.escape(state.galleryCard)}"]`);
             mapChooserElement.scrollTop = state?.galleryScroll || 0;
-            (card || mapChooserCloseBtn).focus({ preventScroll: true });
+            (card || galleryFind).focus({ preventScroll: true });
             if (card) card.scrollIntoView({ block: 'nearest' });
         });
     }
@@ -4370,11 +4369,6 @@ function renderMapChooser(items = mapData) {
     const entries = getPrimaryMapChooserEntries(items);
     const archiveEntries = getArchiveMapChooserEntries(items);
     const activeMapId = currentlyLoadedMapId || safeGetStorage(UX_STORAGE_KEYS.lastMapId);
-    const returnMap = [...entries, ...archiveEntries].find(item => item.id === (history.state?.returnMapId || activeMapId)) || entries[0];
-    const returnLabel = `${currentlyLoadedMapId || activeMapId ? 'Return to' : 'Open'} ${returnMap?.name || 'map'}`;
-    mapChooserCloseBtn.querySelector('span').textContent = returnLabel;
-    mapChooserCloseBtn.title = returnLabel;
-    mapChooserCloseBtn.setAttribute('aria-label', returnLabel);
     function indexParents(list) {
         for (const item of list) {
             if (!item.children) continue;
@@ -7503,9 +7497,6 @@ let viewUpdateTimeout;
 initializeFeatureDetailSheet();
 // --- Map Chooser Back Button ---
 const sidebarBackToChooserBtn = document.getElementById('sidebar-back-to-chooser');
-if (mapChooserCloseBtn) {
-    mapChooserCloseBtn.addEventListener('click', () => closeMapChooserToMap());
-}
 if (sidebarBackToChooserBtn) {
     sidebarBackToChooserBtn.addEventListener('click', () => {
         if (!mapChooserElement) return;
@@ -7521,8 +7512,7 @@ if (sidebarBackToChooserBtn) {
                 sidebarState: currentSidebarState,
                 search: gallerySearch,
                 hash: '',
-                mapChooserOverlay: true,
-                returnMapId: currentlyLoadedMapId || null
+                mapChooserOverlay: true
             },
             '',
             buildAppUrlWithHash('', gallerySearch)
@@ -7752,10 +7742,7 @@ function finalizeMapUI(requestedMapId, selectedMap) {
         activeRow.querySelector('.sidebar-map-action-label').textContent = 'Viewing';
     }
 
-    updateAtlasPath(activeRow);
-    document.getElementById('atlas-hint').textContent = allMapMarkers.length
-        ? 'Choose a pin for its story or search by name.'
-        : 'Zoom in to explore the artwork or try another map.';
+    revealCurrentMap();
     document.title = `${selectedMap.name} · Hiraeth`;
     currentlyLoadedMapId = requestedMapId;
     safeSetStorage(UX_STORAGE_KEYS.lastMapId, requestedMapId);
@@ -8547,19 +8534,6 @@ function updateVisibleRegions() {
 
 // --- Populate Sidebar (Recursive Function) ---
 const atlasFind = document.getElementById('atlas-find');
-const atlasPath = document.getElementById('atlas-path');
-
-function updateAtlasPath(row) {
-    const path = [];
-    for (let node = row; node; node = node.parentElement.parentElement.closest('.folder')?.firstElementChild) {
-        path.unshift(node.querySelector('.folder-main-action-label').textContent);
-    }
-    atlasPath.hidden = !path.length;
-    atlasPath.textContent = path.join(' › ');
-    atlasPath.setAttribute('aria-label', `Reveal current map, ${atlasPath.textContent}`);
-    revealCurrentMap();
-}
-
 function revealCurrentMap(focus = false) {
     if (atlasFind.value) {
         atlasFind.value = '';
@@ -8608,12 +8582,7 @@ sidebar.addEventListener('keydown', event => {
         (event.shiftKey ? last : first).focus();
     }
 });
-document.getElementById('atlas-guide').addEventListener('click', () => {
-    closeMobileSheet({ restoreFocus: true });
-    openAboutModal?.('guide', 'atlas');
-});
 atlasFind.addEventListener('input', filterAtlasTree);
-atlasPath.addEventListener('click', () => revealCurrentMap(true));
 
 function syncFolderExpandedAria(folderListItem) {
     if (!folderListItem) return;

@@ -6,7 +6,7 @@ const styleSource = fs.readFileSync('css/style.css', 'utf8');
 assert.match(styleSource, /#sidebar \{[\s\S]*width: var\(--atlas-sidebar-width\);[\s\S]*padding: 14px 12px;[\s\S]*gap: 12px;/m);
 assert.match(styleSource, /\.atlas-sidebar-header \{[\s\S]*min-height: 50px;[\s\S]*padding: 2px 2px 10px;/m);
 assert.match(styleSource, /\.atlas-header-action \{[\s\S]*width: 34px;[\s\S]*height: 34px;[\s\S]*border-radius: 6px;/m);
-assert.match(styleSource, /\.folder-toggle-btn,\s*\.sidebar-disclosure-space \{[^}]*flex: 0 0 30px;/);
+assert.match(styleSource, /\.folder-toggle-btn,\s*\.sidebar-disclosure-space \{[^}]*flex: 0 0 38px;/);
 assert.match(styleSource, /\.folder-toggle-btn,\s*\.folder-main-action \{[^}]*min-height: 38px;/);
 assert.match(styleSource, /\.folder-main-action-label \{[^}]*overflow-wrap: break-word;/);
 assert.match(styleSource, /\.nested-list \{[^}]*padding: 2px 0 2px 5px;[^}]*margin: 2px 0 6px 10px;/);

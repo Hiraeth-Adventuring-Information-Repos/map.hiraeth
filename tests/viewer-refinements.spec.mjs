@@ -37,7 +37,7 @@ test('the gallery owns keyboard input without enabling hidden map tools', async 
     const before = await page.evaluate(() => ({ zoom: map.getZoom(), markers: markersVisible,
         measuring: isMeasuringMultiPoint, filters: filtersPanelVisible, sidebar: currentSidebarState }));
     await page.evaluate(() => setMapChooserVisible(true));
-    await expect(page.locator('#map-chooser-close-btn')).toBeFocused();
+    await expect(page.locator('#gallery-find')).toBeFocused();
     for (const key of ['m', 'f', '+', 's', 'h', '/']) await page.keyboard.press(key);
     expect(await page.evaluate(() => ({ zoom: map.getZoom(), markers: markersVisible,
         measuring: isMeasuringMultiPoint, filters: filtersPanelVisible, sidebar: currentSidebarState }))).toEqual(before);
