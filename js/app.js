@@ -6543,12 +6543,12 @@ function populateFilters(pointsOfInterest, mapId) {
 
     // PART 2: Add region type filters (NEW HIERARCHICAL LOGIC)
     if (hasRegions) {
-        populateRegionFilters(regions, selectedMap, hasPOIs);
+        populateRegionFilters(regions, selectedMap);
     }
 
     // PART 3: Add line type filters (New)
     if (hasRoads) {
-        populateLineFilters(lines, hasPOIs, hasRegions);
+        populateLineFilters(lines);
     }
     populateJourneyFilters(journeys, mapId);
 
@@ -6865,21 +6865,15 @@ function createRegionFilterGroupDOM(groupName, values) {
     return groupContainer;
 }
 
-function populateRegionFilters(regions, selectedMap, hasPOIs) {
+function populateRegionFilters(regions, selectedMap) {
     const regionFilterGroups = getOrGenerateRegionFilterGroups(regions, selectedMap);
 
     if (regionFilterGroups && Object.keys(regionFilterGroups).length > 0) {
         // ⚡ Bolt: Batch DOM insertions using DocumentFragment to prevent costly layout thrashing and reflows.
         const fragment = document.createDocumentFragment();
 
-        if (hasPOIs) {
-            const divider = document.createElement('hr');
-            divider.style.margin = '10px 0';
-            divider.style.borderColor = 'var(--glass-border)';
-            fragment.appendChild(divider);
-        }
         const regionHeader = document.createElement('h3');
-        regionHeader.textContent = "Region Types:";
+        regionHeader.textContent = 'Region types';
         fragment.appendChild(regionHeader);
 
         for (const groupName in regionFilterGroups) {
@@ -6898,16 +6892,9 @@ function populateRegionFilters(regions, selectedMap, hasPOIs) {
 // ⚡ Bolt: Cache derived unique line types by map data reference to achieve O(1) retrieval on UI updates.
 const lineTypesCache = new WeakMap();
 
-function populateLineFilters(lines, hasPOIs, hasRegions) {
+function populateLineFilters(lines) {
     // ⚡ Bolt: Batch DOM insertions using DocumentFragment to prevent costly layout thrashing and reflows.
     const fragment = document.createDocumentFragment();
-
-    if (hasPOIs || hasRegions) { // Add divider if other filters are present
-        const divider = document.createElement('hr');
-        divider.style.margin = '10px 0';
-        divider.style.borderColor = 'var(--glass-border)';
-        fragment.appendChild(divider);
-    }
 
     const lineHeader = document.createElement('h3');
     lineHeader.textContent = 'Line types';
