@@ -35,6 +35,16 @@ helpers.getFeatureDetailSections = getFeatureDetailSections;
 helpers.getFeatureTags = getFeatureTags;`);
 
 describe('buildSidebarFeatureDetailModel', () => {
+    it('shows inventory metadata once and keeps the original searchable', () => {
+        const pin = require('../maps/castgate.json').pointsOfInterest[0];
+        const model = helpers.buildSidebarFeatureDetailModel(pin, 'poi');
+        assert.equal(model.summary, 'Diplomacy · Learning · Castgate');
+        assert.equal(model.description, '');
+        assert.deepEqual(model.sections, []);
+        assert.deepEqual(model.tags, []);
+        assert.ok(helpers.getFeatureSearchDetailText(pin).includes(pin.summary));
+    });
+
     it('builds a full structured POI detail model with sanitized text', () => {
         const model = helpers.buildSidebarFeatureDetailModel({
             id: 'apsley',

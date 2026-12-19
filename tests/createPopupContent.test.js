@@ -38,7 +38,17 @@ eval(sanitizeSource);
 // eslint-disable-next-line no-eval
 eval(wikiLinkSource);
 // eslint-disable-next-line no-eval
-eval(popupSource);
+eval(popupSource + appSource.slice(appSource.indexOf('function getSidebarPlainText('),
+    appSource.indexOf('function buildSidebarFeatureDetailModel(')));
+
+function stripHtml(text) { return text.replace(/<[^>]+>/g, ''); }
+
+const inventoryPin = require('../maps/castgate.json').pointsOfInterest[0];
+const preview = createPopupContent(inventoryPin, 'poi');
+assert.match(preview, /Diplomacy · Learning · Castgate/);
+assert.doesNotMatch(preview, /is recorded as/);
+assert.match(createPopupContent({ ...inventoryPin, summary: inventoryPin.summary + ' More lore.' }, 'poi'), /More lore/);
+assert.match(createPopupContent({ ...inventoryPin, description: 'A <rare> archive.' }, 'poi'), /A &lt;rare&gt; archive/);
 
 const popupHtml = createPopupContent(
     {

@@ -888,18 +888,14 @@ function handleMapPopupAction(event) {
 // --- NEW: Unified Popup Content Generator ---
 function createPopupContent(data, type) {
     const safePronunciation = data.pronunciation ? escapeHtml(data.pronunciation) : '';
-    const safeSummary = data.summary ? escapeHtml(data.summary) : '';
-    const safeDescription = data.description ? escapeHtml(data.description) : '';
-
     const headerHtml = buildPopupHeader(data, type, safePronunciation);
-    const fullContentInnerHtml = buildPopupFullContent(data, safeDescription);
-
-    const hasSummary = safeSummary && safeSummary.trim() !== '';
-    const hasFullContent = fullContentInnerHtml.trim() !== '';
-
-    if (!hasSummary && !hasFullContent) {
-        return headerHtml;
-    }
+    const preview = type === 'poi' ? getPinPreview(data) : '';
+    const safeSummary = escapeHtml(preview || data.summary || '');
+    const hasSummary = !!safeSummary.trim();
+    // Defer the full description and property formatting until needed.
+    const fullContentInnerHtml = hasSummary ? '' : buildPopupFullContent(data, escapeHtml(data.description || ''));
+    const hasFullContent = !!fullContentInnerHtml.trim();
+    if (!hasSummary && !hasFullContent) return headerHtml;
 
     const { mainContent } = buildPopupMainContainer(safeSummary, fullContentInnerHtml, hasSummary, hasFullContent);
 
@@ -2692,9 +2688,28 @@ function getFeatureSearchDetailText(feature) {
     return parts.join(' ');
 }
 
+// Only replace the known inventory sentence. Keep authored text and source
+// fields intact so search, sharing and map exports still use the original data.
+function getPinPreview(feature) {
+    const mapName = feature.properties?.Map;
+    if (!mapName || !feature.name || !feature.summary) return '';
+    const kind = String(feature.type || '');
+    const labels = ['point of interest', 'marked location', kind.toLowerCase()];
+    if (!labels.some(label => feature.summary === `${feature.name} is recorded as a ${label} on ${mapName}.`)) return '';
+    if (feature.description && feature.description !== feature.summary) return feature.description;
+
+    const parts = getFeatureTags(feature).filter(tag => tag !== mapName && tag !== feature.name);
+    if (kind && !['Unknown', 'Point of Interest'].includes(kind) &&
+        !parts.some(tag => tag.toLowerCase() === kind.toLowerCase())) parts.unshift(kind);
+    return [...parts, mapName].join(' · ');
+}
+
 function buildSidebarFeatureDetailModel(feature, type) {
     if (!feature) return null;
-    const summary = getSidebarPlainText(feature.summary);
+    const preview = type === 'poi' ? getPinPreview(feature) : '';
+    const summary = getSidebarPlainText(preview || feature.summary);
+    const tags = getFeatureTags(feature);
+    const previewParts = preview ? summary.split(' · ') : [];
     const description = getSidebarPlainText(feature.description);
     const linkedMap = resolveLinkedMapData(feature);
     const technicalRows = [
@@ -2708,10 +2723,11 @@ function buildSidebarFeatureDetailModel(feature, type) {
         title: getSidebarFeatureTitle(feature),
         typeLabel: getSidebarFeatureTypeLabel(feature, type),
         summary,
-        description: description && description !== summary ? description : '',
+        description: description !== summary && !(preview && description === feature.summary) ? description : '',
         technicalRows,
-        sections: getFeatureDetailSections(feature),
-        tags: getFeatureTags(feature),
+        sections: getFeatureDetailSections(feature).filter(section =>
+            !preview || section.body !== feature.summary),
+        tags: preview ? tags.filter(tag => !previewParts.includes(tag)) : tags,
         linkedMap
     };
 }
@@ -4283,11 +4299,14 @@ function createMapChooserCard(mapInfo, index, activeMapId) {
         copy.appendChild(description);
         describedByIds.push(descId);
     }
+    const stats = document.createElement('span');
+    stats.className = 'gallery-stats';
     if (edited.textContent) {
-        copy.appendChild(edited);
+        stats.appendChild(edited);
         describedByIds.push(editedId);
     }
-    copy.appendChild(regions);
+    stats.appendChild(regions);
+    copy.appendChild(stats);
     describedByIds.push(regionsId);
     card.setAttribute('aria-describedby', describedByIds.join(' '));
 
@@ -8606,7 +8625,7 @@ function createSidebarListItem(item) {
     if (separateDisclosure) {
         leading.type = 'button';
         leading.dataset.disclosure = name;
-        leading.innerHTML = '<span class="sidebar-chevron-icon" aria-hidden="true">▶</span>';
+        leading.innerHTML = '<span class="sidebar-chevron-icon" aria-hidden="true"></span>';
     } else {
         leading.setAttribute('aria-hidden', 'true');
     }
@@ -8651,7 +8670,7 @@ function createSidebarListItem(item) {
     } else if (isGroup) {
         listItem.classList.add('sidebar-map-group');
         if (hasChildren) {
-            nameLabel.insertAdjacentHTML('beforebegin', '<span class="sidebar-chevron-icon" aria-hidden="true">▶</span>');
+            nameLabel.insertAdjacentHTML('beforebegin', '<span class="sidebar-chevron-icon" aria-hidden="true"></span>');
             leading.hidden = true;
         } else {
             mainAction.disabled = true;
