@@ -5995,6 +5995,7 @@ function renderSearchResults(term, results, total = results.length) {
         summary.textContent = total > results.length
             ? 'Showing the first ' + results.length + ' of ' + total + ' · Refine your search'
             : `${results.length} result${results.length === 1 ? '' : 's'} in ${getSearchScopeLabel()}`;
+        if (results[0].mention) summary.textContent += ' · Matches in details';
         searchResultsContainer.appendChild(summary);
 
         const searchRegex = term ? new RegExp(escapeRegExp(term), 'gi') : null;
@@ -6002,7 +6003,7 @@ function renderSearchResults(term, results, total = results.length) {
         const fragment = document.createDocumentFragment();
 
         results.forEach((result, index) => {
-            if (result.mention && !results[index - 1]?.mention) {
+            if (index > 0 && result.mention && !results[index - 1].mention) {
                 const heading = document.createElement('div');
                 heading.className = 'search-results-summary';
                 heading.textContent = 'Also mentioned in';
@@ -6031,12 +6032,11 @@ function renderSearchResults(term, results, total = results.length) {
             titleRow.appendChild(titleLabel);
             titleRow.appendChild(badge);
 
-            const metaRow = document.createElement('div');
-            metaRow.className = 'search-result-meta';
-            metaRow.textContent = result.subtitle;
-
             resultItem.appendChild(titleRow);
-            if (result.subtitle) {
+            if (result.subtitle && result.subtitle !== result.badge) {
+                const metaRow = document.createElement('div');
+                metaRow.className = 'search-result-meta';
+                metaRow.textContent = result.subtitle;
                 resultItem.appendChild(metaRow);
             }
 
@@ -6147,7 +6147,7 @@ function searchMapMarkers(searchTerm, results, allPoiGroupsChecked, activeSpecif
                 group: 'poi',
                 badge: poi.type || 'Place',
                 title: poi.name,
-                subtitle: match.matchedByContent ? `Matched in ${poiGroup.toLowerCase()} details` : poiGroup,
+                subtitle: poiGroup,
                 mention: match.matchedByContent,
                 score: match.score,
                 onSelect: () => {
@@ -6221,7 +6221,7 @@ function searchMapRegions(searchTerm, results, searchFiltersCurrentMap) {
                         group: 'region',
                         badge: 'Region',
                         title: region.name,
-                        subtitle: match.matchedByContent ? `Matched in ${region.type || 'region'} description` : (region.value || region.type || 'Region'),
+                        subtitle: region.value || region.type || 'Region',
                         mention: match.matchedByContent,
                         score: match.score,
                         onSelect: () => {
@@ -6270,7 +6270,7 @@ function searchMapLines(searchTerm, results, searchFiltersCurrentMap) {
                         group: 'line',
                         badge: 'Line',
                         title: lineName,
-                        subtitle: match.matchedByContent ? `Matched in ${lineType.toLowerCase()} details` : lineType,
+                        subtitle: lineType,
                         mention: match.matchedByContent,
                         score: match.score,
                         onSelect: () => {
@@ -6307,8 +6307,7 @@ function searchAtlasIndex(searchTerm, results) {
                 title: entry.name,
                 subtitle: [
                     entry._mapPath || entry.mapName || entry.mapId,
-                    entry.mapId === currentlyLoadedMapId ? 'Current map' : '',
-                    match.matchedByContent ? 'matched in details' : ''
+                    entry.mapId === currentlyLoadedMapId ? 'Current map' : ''
                 ].filter(Boolean).join(' • '),
                 mention: match.matchedByContent,
                 score: match.score + (entry.kind === 'map' ? 10 : 0),
@@ -6911,7 +6910,7 @@ function populateLineFilters(lines, hasPOIs, hasRegions) {
     }
 
     const lineHeader = document.createElement('h3');
-    lineHeader.textContent = "Line Types:";
+    lineHeader.textContent = 'Line types';
     fragment.appendChild(lineHeader);
 
     const allLines = lines;
@@ -7733,13 +7732,11 @@ function finalizeMapUI(requestedMapId, selectedMap) {
     for (const activeRow of mapListElement.querySelectorAll('.folder-header.active')) {
         activeRow.classList.remove('active');
         activeRow.querySelector('.folder-main-action').removeAttribute('aria-current');
-        activeRow.querySelector('.sidebar-map-action-label').textContent = 'Open map';
     }
     const activeRow = mapListElement.querySelector(`.folder-header[data-map-id="${CSS.escape(requestedMapId)}"]`);
     if (activeRow) {
         activeRow.classList.add('active');
         activeRow.querySelector('.folder-main-action').setAttribute('aria-current', 'true');
-        activeRow.querySelector('.sidebar-map-action-label').textContent = 'Viewing';
     }
 
     revealCurrentMap();
@@ -8657,12 +8654,7 @@ function createSidebarListItem(item) {
 
     if (isLoadable) {
         header.dataset.mapId = item.id;
-        const actionLabel = document.createElement('span');
-        actionLabel.className = 'sidebar-map-action-label';
         mainAction.title = `Open ${name} map`;
-        actionLabel.textContent = 'Open map';
-        actionLabel.setAttribute('aria-hidden', 'true');
-        mainAction.appendChild(actionLabel);
         mainAction.addEventListener('click', () => {
             if (hasChildren) setExpanded(true);
             if (!isMobileLayoutActive) unlockAdvancedControls('map_selected');

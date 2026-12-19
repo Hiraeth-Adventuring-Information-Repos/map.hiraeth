@@ -678,9 +678,9 @@
                     <i class="ui-icon search-leading-icon" data-lucide="search" aria-hidden="true"></i>
                     <input type="search" id="poi-search-input" placeholder="Search locations..." role="combobox" aria-autocomplete="list" aria-controls="search-results-container" aria-expanded="false">
                     <div class="search-inline-actions">
+                        <button id="search-refine-clear-btn" type="button" aria-label="Clear search" title="Clear search" disabled>×</button>
                         <button id="search-scope-atlas-btn" type="button" aria-pressed="false">All maps</button>
                         <button id="search-refine-filters-btn" type="button">Filters</button>
-                        <button id="search-refine-clear-btn" type="button" aria-label="Clear search">Clear</button>
                     </div>
                 </div>
             </div>
@@ -688,7 +688,7 @@
             <div id="poi-filter-container" class="leaflet-control" role="region" aria-label="Map filters" aria-hidden="true" inert>
                  <div class="layer-heading">
                      <h3>Layers</h3>
-                     <button id="reset-layers" type="button">Reset layers</button>
+                     <button id="reset-layers" type="button" aria-label="Reset layers">Reset</button>
                      <button id="close-layers" type="button">Done</button>
                  </div>
                  <div class="layer-switches">

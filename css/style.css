@@ -1193,7 +1193,6 @@ body.embedded-view .skip-link {
     min-width: 0;
     overflow-wrap: break-word;
 }
-.folder-header:not(.active) .sidebar-map-action-label { display: none; }
 #map-list .sidebar-disclosure-space { flex-basis: 8px; }
 #map-list .folder-toggle-btn { border: 1px solid var(--glass-border); }
 .folder-header[data-map-id] .folder-main-action:hover .folder-main-action-label {
@@ -1203,12 +1202,6 @@ body.embedded-view .skip-link {
 #map-list > li > .folder-header .folder-main-action,
 .folder-header.active .folder-main-action {
     font-weight: 650;
-}
-.sidebar-map-action-label {
-    flex: none;
-    margin-inline-start: auto;
-    font-size: 0.75rem;
-    font-weight: 400;
 }
 .sidebar-map-group {
     border-top: 1px solid var(--glass-border);
@@ -1815,8 +1808,8 @@ body.embedded-view #search-control-container {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 12px;
-    margin-bottom: 10px;
+    gap: 6px 12px;
+    margin-bottom: 8px;
 }
 .popup-header-row h3 {
     min-width: 0;
@@ -1888,7 +1881,7 @@ body.embedded-view #search-control-container {
     overflow-y: auto;
     position: relative;
 }
-.popup-summary { display: block; }
+.popup-summary p { margin: 0; }
 
 
 /* --- Popup Link Styling --- */
@@ -2423,12 +2416,10 @@ html:not(.embedded-view) .container.sidebar-collapsed #current-map-name:not([hid
     top: 110px;
     left: 10px;
     z-index: 1003; /* Above desktop controls and sidebar toggle */
-    background-color: var(--glass-bg-light);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background-color: var(--bg-primary);
     border: 1px solid var(--glass-border-light);
     color: var(--text-primary);
-    border-radius: 6px;
+    border-radius: 12px;
     padding: 10px 15px;
     width: min(260px, calc(100vw - 24px));
     max-width: calc(100vw - 24px);
@@ -2457,7 +2448,6 @@ html:not(.embedded-view) .container.sidebar-collapsed #current-map-name:not([hid
     transition-delay: 0s;
 }
 :root[data-theme="dark"] #poi-filter-container {
-    background-color: var(--glass-bg-dark);
     border-color: var(--glass-border-dark);
 }
 #poi-filter-container h3 { /* Style for section headers */
@@ -2656,11 +2646,9 @@ html:not(.embedded-view) .container.sidebar-collapsed #current-map-name:not([hid
     left: 50%;
     transform: translateX(-50%);
     z-index: 1001; /* Above search bar, potentially above other controls */
-    background-color: var(--glass-bg-light);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background-color: var(--bg-primary);
     border: 1px solid var(--glass-border-light);
-    border-radius: 8px;
+    border-radius: 14px;
     padding: 4px;
     box-shadow: 0 -1px 5px var(--shadow-color);
     width: min(340px, calc(100vw - 20px));
@@ -2675,7 +2663,6 @@ html:not(.embedded-view) .container.sidebar-collapsed #current-map-name:not([hid
 }
 
 :root[data-theme="dark"] #search-results-container {
-    background-color: var(--glass-bg-dark);
     border-color: var(--glass-border-dark);
 }
 
@@ -2754,8 +2741,6 @@ html:not(.embedded-view) .container.sidebar-collapsed #current-map-name:not([hid
     flex: 0 0 auto;
     font-size: 0.72rem;
     padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid var(--glass-border-light);
     margin-left: auto;
     color: var(--text-secondary);
 }
@@ -2792,7 +2777,17 @@ html:not(.is-mobile-layout) #poi-search-input {
     font: 500 .82rem system-ui, sans-serif;
     cursor: pointer;
 }
-.search-inline-actions button:disabled { opacity: .55; cursor: default; }
+#poi-search-input::-webkit-search-cancel-button { display: none; }
+#search-refine-clear-btn {
+    width: 34px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    font-size: 1.25rem;
+}
+#search-refine-clear-btn:disabled { visibility: hidden; }
+#search-refine-clear-btn:hover, #reset-layers:hover { background: var(--highlight-bg); }
+#reset-layers { background: transparent; border-color: transparent; }
 .layer-switches button[aria-pressed="true"], #search-scope-atlas-btn[aria-pressed="true"] {
     background: var(--active-bg);
     border-color: var(--text-secondary);
@@ -4026,6 +4021,16 @@ html.mobile-layout-v2.map-interacting #map-blurb {
         border-radius: 6px !important;
         font-size: 0.82rem !important;
         box-shadow: none !important;
+    }
+
+    @media (min-height: 521px) {
+        html.mobile-layout-v2.is-mobile-layout #mobile-search-card #poi-search-input { padding-right: 44px !important; }
+        html.mobile-layout-v2.is-mobile-layout #mobile-search-card #search-refine-clear-btn {
+            position: absolute;
+            top: 8px;
+            right: 9px;
+            font-size: 1.25rem !important;
+        }
     }
 
     html.mobile-layout-v2.is-mobile-layout #mobile-search-card #search-scope-atlas-btn { white-space: nowrap; }

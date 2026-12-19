@@ -158,6 +158,19 @@ test.describe('built routing payloads', () => {
             })).toBe(true);
         }
 
+        test('detail-only matches share one heading and clearing keeps focus in search', async ({ page }) => {
+            await open(page, '#castgate-s=o');
+            const search = page.locator('#poi-search-input');
+            const clear = page.locator('#search-refine-clear-btn');
+            await expect(clear).toBeHidden();
+            await search.fill('gate');
+            await expect(page.locator('.search-results-summary')).toHaveText([/Matches in details/]);
+            await clear.click();
+            await expect(search).toHaveValue('');
+            await expect(search).toBeFocused();
+            await expect(clear).toBeHidden();
+        });
+
         test('a collapsed branch is hidden until reopening the Atlas restores keyboard focus', async ({ page }) => {
             await open(page, '#castgate-s=o');
             const row = page.locator('#map-list .active .folder-main-action');
