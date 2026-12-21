@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T21:03:45.588Z",
+  "generatedAt": "2026-12-21T06:51:35.469Z",
   "tree": [
     {
       "type": "folder",
@@ -5422,15 +5422,15 @@
     {
       "kind": "poi",
       "id": "poi:Experimental-December-2026:55",
-      "itemId": "Little Rock Mentle Asylam",
+      "itemId": "Little Rock Mental Asylum",
       "mapId": "Experimental-December-2026",
       "mapName": "Experimental December 2026",
-      "name": "Little Rock Mentle Asylam",
+      "name": "Little Rock Mental Asylum",
       "summary": "A grim Gilded Nations asylum for criminals and dangerous minds deemed too risky for ordinary prisons.",
       "description": "Little Rock Mental Asylum is a remote containment institution where stone, sea, wards, and despair are all part of the security design.",
       "typeLabel": "Asylum",
       "visibility": "public",
-      "searchText": "Containment The asylum is described as the final destination for criminals, rogue mages, masterminds, killers, and political threats too dangerous to release or execute. Reputation Escape is treated as functionally impossible, and the place is said to leave no one unchanged even if they survive long enough to leave. Asylum IceBeach Gilded Nations Prison Wards Whitedrift Map IceBeach Guide spelling Little Rock Mental Asylum Role High-security asylum and prison Authority Gilded Nations Security Physical walls, wards, psychic dampening, guards and constructs December placement Approximate · IceBeach survey"
+      "searchText": "Containment The asylum is described as the final destination for criminals, rogue mages, masterminds, killers, and political threats too dangerous to release or execute. Reputation Escape is treated as functionally impossible, and the place is said to leave no one unchanged even if they survive long enough to leave. Asylum IceBeach Gilded Nations Prison Wards Whitedrift Map IceBeach Role High-security asylum and prison Authority Gilded Nations Security Physical walls, wards, psychic dampening, guards and constructs December placement Island northwest of Icebeach, west of Borin’s Heel"
     },
     {
       "kind": "poi",
