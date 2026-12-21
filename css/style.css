@@ -2219,8 +2219,8 @@ html:not(.is-mobile-layout) .leaflet-popup-content:has(> .popup-header-row:first
 }
 
 #map-controls-container > button { flex-shrink: 0; }
-/* Subtle dividers within the existing six-pixel gaps keep each tool aligned. */
-html:not(.is-mobile-layout) #map-controls-container :is(#fit-map-btn, #measure-tool-btn)::after {
+/* Keep the divider below Fit Map inside the existing gap. */
+html:not(.is-mobile-layout) #map-controls-container #fit-map-btn::after {
     content: "";
     position: absolute;
     left: 20%;
