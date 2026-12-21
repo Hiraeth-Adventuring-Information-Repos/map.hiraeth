@@ -5,9 +5,13 @@ const world = require('../maps/Experimental-December-2026.json');
 test('December covers the regional charts without duplicating shared places', () => {
     const nodes = new Set(world.travelNodes.map(node => node.id));
     const positions = new Set();
+    const decemberNames = new Map([
+        ['Fractured Point', 'The Fractured Point'],
+        ['Little Rock Mentle Asylam', 'Little Rock Mental Asylum']
+    ]);
     for (const source of ['IceBeach', 'southern-thalassia', 'Cursed-Old-Lin']) {
         for (const place of require('../maps/' + source + '.json').pointsOfInterest) {
-            const name = place.name === 'Fractured Point' ? 'The Fractured Point' : place.name;
+            const name = decemberNames.get(place.name) ?? place.name;
             const matches = world.pointsOfInterest.filter(p => p.name === name);
             if (source === 'Cursed-Old-Lin' && place.type === 'Unknown') {
                 assert.equal(matches.length, 0, name);
