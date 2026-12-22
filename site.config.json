@@ -15,7 +15,7 @@
     }
   },
   "assets": {
-    "version": "0.1.113",
+    "version": "0.1.114",
     "cloudTexture": "images/clouds.webp",
     "previewImage": "images/hiraeth-maps-preview.png",
     "poiIcons": {
