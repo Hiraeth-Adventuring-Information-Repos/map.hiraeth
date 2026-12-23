@@ -1,9 +1,9 @@
 {
-  "tag": "atlas-Experimental-December-2026-9c76adff853979bbf5e3",
+  "tag": "atlas-Experimental-December-2026-e3a8b8b9f3f462cc3335",
   "sha256": {
     "maps/Experimental-December-2026.webp": "fc9143b83c65a0f10896cc964751af8c5381f2d4dbb046f01cf0b2f70cb29aec",
     "maps/Experimental-December-2026.mini.webp": "0b29235f438a02ecd2600cbbfed540f85547c6b044273346f2253ed3e9abbc55",
-    "tile-sources/Experimental-December-2026/6.webps": "f06f49566b5bf3205a23a47dbd7e3543580f09645b877ef8f3ba46973e4cc081",
-    "tile-sources/Experimental-December-2026/7.webps": "344b468c772d18b4db9d1ad5c84609dd3847ad65eeeb34784c56868af42d8d64"
+    "tile-sources/Experimental-December-2026/6.webps": "2653ea5d26ab0b9006f675ea2f6b23ccb0d17a34013914c2b3f0a76acab42109",
+    "tile-sources/Experimental-December-2026/7.webps": "b5be914965d1f3627be8bed201e1915ef3bd635ae444557de1c3fc462a05e19b"
   }
 }
