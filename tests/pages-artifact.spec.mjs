@@ -26,6 +26,21 @@ test.describe('built routing payloads', () => {
         await expect(page.locator('#site option')).toHaveCount(36);
         await expect(page.locator('#moons > div')).toHaveCount(1);
         await expect(page.locator('#moons')).toContainText('Loron');
+        const signs = page.locator('#signs button');
+        const months = await page.locator('#month option').allTextContents();
+        await expect(signs).toHaveCount(12);
+        for (const [i, month] of months.entries()) {
+            const mark = signs.nth(i).locator('use');
+            await expect(mark).toHaveAttribute('href', '#glyph-' + month);
+            expect(await mark.evaluate(el => el.getBBox().width)).toBeGreaterThan(0);
+        }
+        await signs.nth(7).click();
+        await expect(page.locator('#reading use')).toHaveAttribute('href', '#glyph-Mutare');
+        await expect(page.locator('#printTitle use')).toHaveAttribute('href', '#glyph-Mutare');
+        await page.locator('#others button').filter({ hasText: 'Whale' }).click();
+        await expect(page.locator('#reading .glyph')).toBeHidden();
+        await expect(page.locator('#printTitle use')).toHaveAttribute('href', '#glyph-Mutare');
+        await page.selectOption('#month', 'Novnus');
         await page.selectOption('#site', 'Damietta');
         await expect(page.locator('#terrainNote')).toContainText('Damietta');
         await page.click('#prev');
