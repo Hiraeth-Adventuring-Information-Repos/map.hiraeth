@@ -14,6 +14,7 @@ test('fixed overview supports viewport dragging, click navigation, keyboard and 
         const source = fs.readFileSync('js/app.js', 'utf8');
         await page.addScriptTag({ content: source.slice(source.indexOf('function enableMiniMapNavigation('), source.indexOf('function syncMiniMapControl(')) });
         await page.evaluate(() => {
+            window.currentBounds = null; // Standalone control, no viewer auto-collapse.
             window.main = L.map('map', { crs: L.CRS.Simple, zoomAnimation: false }).setView([500, 500], 1);
             window.control = new L.Control.MiniMap(L.layerGroup(), {
                 width: 200, height: 200, centerFixed: [500, 500], zoomLevelFixed: -3,

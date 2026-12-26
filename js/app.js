@@ -1352,11 +1352,13 @@ function canSkipMapToSearch() {
     if (isEmbeddedView || (mapChooserElement && !mapChooserElement.hidden) ||
         !searchControlContainer?.isConnected || !poiSearchInput?.isConnected ||
         poiSearchInput.matches(':disabled') || poiSearchInput.readOnly) return false;
+    // Startup changes visibility via inline styles and attributes. Reading
+    // computed styles inside the mutation observer forces synchronous layout.
     // The closed mobile card is intentionally hidden until the link opens it.
     for (let element = poiSearchInput; element; element = element.parentElement) {
         if (element.hidden || element.inert || element.hasAttribute('inert') ||
             element.getAttribute('aria-hidden') === 'true' ||
-            window.getComputedStyle(element).display === 'none' ||
+            element.style.display === 'none' ||
             element.style.visibility === 'hidden') return false;
         if (element === searchControlContainer) return true;
     }
@@ -2198,6 +2200,8 @@ function syncMiniMapControl() {
         removeMiniMapControl();
         return;
     }
+    // No map yet. Registering whenReady here builds a minimap during fitBounds.
+    if (!currentMapData || !currentBounds) return;
     if (map && Object.prototype.hasOwnProperty.call(map, '_loaded') && !map._loaded) {
         if (typeof map.whenReady === 'function') {
             map.whenReady(() => syncMiniMapControl());
@@ -2210,7 +2214,6 @@ function syncMiniMapControl() {
         removeMiniMapControl();
     }
     if (miniMapControl) return;
-    if (!currentMapData || !currentBounds) return;
 
     const mapHeight = Number(currentMapData.height);
     const mapWidth = Number(currentMapData.width);
@@ -2303,7 +2306,7 @@ function updateMobileLayoutState({ measure = true } = {}) {
     syncMobileSearchPanelState();
     syncMobileFilterState();
     if (filtersPanelVisible) positionFilterPanel();
-    syncMiniMapControl();
+    if (layoutChanged && miniMapControl) syncMiniMapControl();
     if (featureDetailSheetOpen) {
         if (layoutChanged && !active) map.closePopup();
         syncFeatureDetailSheetState();
@@ -3295,7 +3298,7 @@ function syncFeatureDetailSheetState() {
         requestAnimationFrame(syncFeatureDetailSearchVisibility);
     }
     syncSidebarInteractionState();
-    refreshLucideIcons();
+    if (open) refreshLucideIcons(featureDetailSheet);
 }
 
 function openSelectedFeatureDetails() {
@@ -3387,7 +3390,6 @@ function syncSidebarPanels() {
         featureDetailSheetOpen = false;
     }
     syncFeatureDetailSheetState();
-    refreshLucideIcons();
 }
 
 function setSidebarSelectedFeature(feature, type) {
@@ -6596,7 +6598,7 @@ function populateFilters(pointsOfInterest, mapId) {
     if (filtersPanelVisible) {
         positionFilterPanel();
     }
-    refreshLucideIcons();
+    refreshLucideIcons(poiFilterContainer);
 
     // Set initial state of the master toggle
     staticPoiFilterCheckboxesCache = null;
@@ -7942,7 +7944,11 @@ function finalizeMapLoadState(requestedMapId, selectedMap, usingAlternateMobileI
     }
     mapRasterLoad?.finish();
 
-    syncMiniMapControl();
+    // Give the main viewer a paint before constructing a second Leaflet map.
+    const generation = loadRequestToken;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (generation === loadRequestToken) syncMiniMapControl();
+    }));
 
     trackAnalytics('map_load_success', {
         mapId: requestedMapId,
@@ -8436,7 +8442,7 @@ function showRegionHover(polygon, event) {
 // --- Function to add regions to map ---
 function addRegionsToMap(mapId) {
     if (!currentRegionGroup) {
-        currentRegionGroup = L.layerGroup().addTo(map);
+        currentRegionGroup = L.layerGroup();
     } else {
         currentRegionGroup.clearLayers();
     }
@@ -8454,9 +8460,9 @@ function addRegionsToMap(mapId) {
             return;
         }
 
-        // Leaflet uses even-odd fill for disjoint islands and interior holes.
-        const rings = region.additionalRings ? [region.coordinates, ...region.additionalRings] : region.coordinates;
-        const polygon = L.polygon(rings, {
+        // Search needs the region metadata immediately. Convert the coordinates
+        // to Leaflet points only when the group is first shown or focused.
+        const polygon = L.polygon(regionsVisible ? regionRings(region) : [], {
             // Leaflet simplifies in screen pixels on each zoom, retaining source rings.
             smoothFactor: region.coordinates.length > 500 ? 1.5 : 1,
             color: region.color || '#3388ff',
@@ -8492,11 +8498,25 @@ function addRegionsToMap(mapId) {
     });
 }
 
+function regionRings(region) {
+    return region.additionalRings ? [region.coordinates, ...region.additionalRings] : region.coordinates;
+}
+
 // --- Update region visibility based on main toggle and filters ---
 function mountRegionGroup() {
     if (!currentRegionGroup || map.hasLayer(currentRegionGroup)) return;
+    const viewport = map.getBounds();
+    for (const polygon of allMapRegions) {
+        if (polygon.isEmpty()) polygon.setLatLngs(regionRings(polygon.regionData));
+        // Leaflet draws synchronously on add. A region wholly inside this view
+        // cannot intersect a clipping edge. Later pans and zooms still need clipping.
+        polygon.options.noClip = viewport.contains(polygon.getBounds());
+    }
     currentRegionGroup.addTo(map);
-    for (const polygon of allMapRegions) polygon.bringToBack();
+    for (const polygon of allMapRegions) {
+        polygon.options.noClip = false;
+        polygon.bringToBack();
+    }
 }
 
 function updateVisibleRegions() {
@@ -9167,7 +9187,8 @@ function applySoundEnabledState(nextEnabled, {
             mobileSoundBtn.setAttribute('aria-pressed', 'true');
             mobileSoundBtn.innerHTML = `<i class="ui-icon" data-lucide="volume-2" aria-hidden="true"></i><span>Sound</span>`;
         }
-        refreshLucideIcons();
+        refreshLucideIcons(soundIcon);
+        if (mobileSoundBtn) refreshLucideIcons(mobileSoundBtn);
         toggleSoundBtn.title = "Mute Sound";
         toggleSoundBtn.setAttribute('aria-label', "Mute Sound");
         toggleSoundBtn.setAttribute('aria-pressed', "true");
@@ -9185,7 +9206,8 @@ function applySoundEnabledState(nextEnabled, {
             mobileSoundBtn.setAttribute('aria-pressed', 'false');
             mobileSoundBtn.innerHTML = `<i class="ui-icon" data-lucide="volume-x" aria-hidden="true"></i><span>Sound</span>`;
         }
-        refreshLucideIcons();
+        refreshLucideIcons(soundIcon);
+        if (mobileSoundBtn) refreshLucideIcons(mobileSoundBtn);
         toggleSoundBtn.title = "Unmute Sound";
         toggleSoundBtn.setAttribute('aria-label', "Unmute Sound");
         toggleSoundBtn.setAttribute('aria-pressed', "false");
@@ -9208,7 +9230,8 @@ function initializeSoundState() {
             mobileSoundBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
             mobileSoundBtn.innerHTML = `<i class="ui-icon" data-lucide="${enabled ? 'volume-2' : 'volume-x'}" aria-hidden="true"></i><span>Sound</span>`;
         }
-        refreshLucideIcons();
+        refreshLucideIcons(soundIcon);
+        if (mobileSoundBtn) refreshLucideIcons(mobileSoundBtn);
     };
 
     if (isEmbeddedView || !getFeatureFlag('sound', true)) {

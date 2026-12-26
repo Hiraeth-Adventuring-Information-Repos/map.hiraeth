@@ -237,15 +237,42 @@ test('an unmarked map keeps searchable regions detached until first use', async 
     await openMap(page, 'Experimental-December-2026');
     const state = await page.evaluate(() => {
         const count = allMapRegions.length;
-        const detached = !map.hasLayer(currentRegionGroup);
+        const detached = !map.hasLayer(currentRegionGroup) && allMapRegions.every(layer => layer.isEmpty());
         const first = allMapRegions[0];
         const focused = focusRegion(first.regionData.name);
         const popup = first.isPopupOpen();
         map.closePopup();
         toggleMarkersVisibility();
-        return { count, detached, focused, popup, visible: allMapRegions.every(layer => map.hasLayer(layer)),
+        return { count, detached, focused, popup, visible: allMapRegions.every(layer => map.hasLayer(layer) && layer.getBounds().isValid()),
             layers: currentRegionGroup.getLayers().length };
     });
     expect(state.count).toBeGreaterThan(0);
     expect(state).toMatchObject({ detached: true, focused: true, popup: true, visible: true, layers: state.count });
+});
+
+test('only the latest map gets a minimap after a rapid switch', async ({ page }) => {
+    await openMap(page, 'main_continent');
+    await page.evaluate(async () => {
+        await loadMap('Experimental-December-2026', false, null, { waitForRaster: true });
+        await loadMap('main_continent', false, null, { waitForRaster: true });
+    });
+    await expect(page.locator('.leaflet-control-minimap')).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => miniMapControlMapId)).toBe('main_continent');
+});
+
+test('initial region draw preserves clipping on subsequent zooms', async ({ page }) => {
+    await openMap(page, 'main_continent');
+    const result = await page.evaluate(() => {
+        const region = allMapRegions[0];
+        const bounds = region.getBounds();
+        const initial = region.getLatLngs();
+        map.fitBounds(bounds, { animate: false });
+        map.zoomIn(1, { animate: false });
+        return {
+            clipped: allMapRegions.every(layer => !layer.options.noClip),
+            geometry: region.getLatLngs() === initial && region.getBounds().equals(bounds),
+            attached: map.hasLayer(region)
+        };
+    });
+    expect(result).toEqual({ clipped: true, geometry: true, attached: true });
 });
