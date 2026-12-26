@@ -51,6 +51,15 @@ function validateDist(options = {}) {
                 const base = readJson(node.dataUrl);
                 if (base.id !== node.id) throw new Error(`Map identity mismatch: ${node.dataUrl}`);
                 if (base.routingDataFields && !base.routingDataUrl) throw new Error(`Missing routing reference: ${node.dataUrl}`);
+                if (base.regions?.some(region => region.coordinateCount != null)) {
+                    if (base.regionGeometryUrl !== `maps/geometry/${base.id}.json`) throw new Error('Missing geometry reference');
+                    const geometry = readJson(base.regionGeometryUrl);
+                    if (geometry.mapId !== base.id || geometry.regions.length !== base.regions.length ||
+                        geometry.regions.some((region, i) => region.id !== base.regions[i].id ||
+                            region.coordinates.length !== base.regions[i].coordinateCount)) {
+                        throw new Error(`Mismatched region geometry: ${node.dataUrl}`);
+                    }
+                }
                 if (base.routingDataUrl) {
                     if (!base.routingDataUrl.startsWith('maps/routing/')) throw new Error(`Invalid routing reference: ${base.routingDataUrl}`);
                     const routing = readJson(base.routingDataUrl);

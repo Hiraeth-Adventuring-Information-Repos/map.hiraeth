@@ -2794,6 +2794,7 @@ function focusSidebarSelectedFeature() {
         if (isMobileLayoutActive) map.setView(layer.getLatLng(), Math.max(map.getZoom(), 1), { animate: false });
         else map.flyTo(layer.getLatLng(), Math.max(map.getZoom(), 1), getZoomAnimationOptions());
     } else if (typeof layer.getBounds === 'function') {
+        if (layer.regionData?.coordinateCount) return loadRegionGeometry(focusSidebarSelectedFeature);
         if (layer.regionData) mountRegionGroup();
         map.fitBounds(layer.getBounds(), { maxZoom: Math.max(map.getZoom(), 1), ...getZoomAnimationOptions() });
     }
@@ -4235,7 +4236,6 @@ function createMapChooserCard(mapInfo, index, activeMapId) {
     card.href = buildAppUrlWithHash(generateHash(mapInfo.id, currentSidebarState), clearTransientMapSearchParams());
     card.className = 'map-chooser-card';
     card.dataset.mapId = mapInfo.id;
-    card.style.setProperty('--reveal-index', String(index));
 
     const mapName = mapInfo.name || 'Unnamed Map';
     const isActive = mapInfo.id === activeMapId;
@@ -6254,7 +6254,8 @@ function searchMapRegions(searchTerm, results, searchFiltersCurrentMap) {
                         subtitle: region.value || region.type || 'Region',
                         mention: match.matchedByContent,
                         score: match.score,
-                        onSelect: () => {
+                        onSelect: function selectRegion() {
+                            if (region.coordinateCount) return loadRegionGeometry(selectRegion);
                             mountRegionGroup();
                             map.fitBounds(layer.getBounds(), { maxZoom: Math.max(map.getZoom(), 1), ...getZoomAnimationOptions() });
                             layer.openPopup();
@@ -6732,55 +6733,7 @@ function populatePOIFilters(pointsOfInterest) {
     dynamicFiltersContainer.appendChild(fragment);
 }
 
-const filterGroupsCache = new WeakMap();
 const regionGroupNestedCheckboxes = new WeakMap();
-
-function getOrGenerateRegionFilterGroups(regions, selectedMap) {
-    // Check if explicit filter groups exist, otherwise auto-generate from data
-    let regionFilterGroups = selectedMap.filterGroups && selectedMap.filterGroups.Regions;
-
-    // Auto-generation fallback
-    if (!regionFilterGroups) {
-        if (filterGroupsCache.has(regions)) {
-            return filterGroupsCache.get(regions);
-        }
-
-        const tempGroups = Object.create(null);
-        for (let i = 0; i < regions.length; i++) {
-            const region = regions[i];
-            const type = region.type;
-            if (!type) continue;
-
-            const value = region.value || region.name;
-            if (!value) continue;
-
-            if (!region.value && region.name) {
-                region.value = region.name;
-            }
-
-            let group = tempGroups[type];
-            if (!group) {
-                group = Object.create(null);
-                tempGroups[type] = group;
-            }
-
-            group[value] = true;
-        }
-
-        const keys = Object.keys(tempGroups);
-        if (keys.length > 0) {
-            regionFilterGroups = Object.create(null);
-            for (let i = 0; i < keys.length; i++) {
-                const key = keys[i];
-                regionFilterGroups[key] = Object.keys(tempGroups[key]).sort();
-            }
-        }
-
-        filterGroupsCache.set(regions, regionFilterGroups);
-    }
-
-    return regionFilterGroups;
-}
 
 function getRegionGroupNestedCheckboxes(groupCheckbox) {
     const nestedCheckboxes = regionGroupNestedCheckboxes.get(groupCheckbox);
@@ -6897,7 +6850,7 @@ function createRegionFilterGroupDOM(groupName, values) {
 }
 
 function populateRegionFilters(regions, selectedMap) {
-    const regionFilterGroups = getOrGenerateRegionFilterGroups(regions, selectedMap);
+    const regionFilterGroups = window.SharedUtils.getOrGenerateRegionFilterGroups(regions, selectedMap);
 
     if (regionFilterGroups && Object.keys(regionFilterGroups).length > 0) {
         // ⚡ Bolt: Batch DOM insertions using DocumentFragment to prevent costly layout thrashing and reflows.
@@ -7442,6 +7395,10 @@ function focusRegion(regionName) {
     const targetLayer = allMapRegionsById.get(regionName) || allMapRegionsByName.get(regionName);
 
     if (targetLayer) {
+        if (targetLayer.regionData?.coordinateCount) {
+            loadRegionGeometry(() => focusRegion(regionName));
+            return true;
+        }
         mountRegionGroup();
         map.fitBounds(targetLayer.getBounds(), { animate: false });
         targetLayer.openPopup();
@@ -7924,13 +7881,15 @@ function finalizeMapLoadState(requestedMapId, selectedMap, usingAlternateMobileI
         setLoadingProgressValue(100);
         const hideDelayMs = parseNonNegativeInteger(options.hideDelayMs, 300);
         const token = loadRequestToken;
-        setTimeout(() => {
+        const dismiss = () => {
             if (token !== loadRequestToken) return;
             clearLoadingProgressTimer();
             loadingIndicator.style.display = 'none';
             loadingIndicator.classList.remove('initial-loader');
             document.documentElement.classList.remove('bootstrap-map-preview-loading');
-        }, hideDelayMs);
+        };
+        // Gate only the visual transition. Map input and deep links stay synchronous.
+        window.SharedUtils.afterTilePaint(currentImageLayer, hideDelayMs, dismiss);
     }
 
     // setupMapLayers already fitted a plain overview. A second fit can round
@@ -8157,9 +8116,7 @@ function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingA
 
     function updateTileLoadingProgress() {
         if (!isActiveMapLoad() || detailLoadingComplete || currentMapBaseLayerMode !== 'tile') return;
-        const tileContainer = currentImageLayer && typeof currentImageLayer.getContainer === 'function'
-            ? currentImageLayer.getContainer()
-            : null;
+        const tileContainer = currentImageLayer?.getContainer?.();
         const tileCounts = getTileLayerImageCounts(tileContainer);
         if (tileCounts.total === 0) return;
         updateMapPreviewLayerForTileProgress(tileCounts);
@@ -8171,9 +8128,7 @@ function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingA
     }
 
     function hasOnlyFailedVisibleTiles() {
-        const tileContainer = currentImageLayer && typeof currentImageLayer.getContainer === 'function'
-            ? currentImageLayer.getContainer()
-            : null;
+        const tileContainer = currentImageLayer?.getContainer?.();
         return areAllObservedTilesFailed(getTileLayerImageCounts(tileContainer));
     }
 
@@ -8301,6 +8256,7 @@ function setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingA
     }
 
     if (currentMapBaseLayerMode === 'tile') {
+        window.SharedUtils.trackInitialTiles(currentImageLayer);
         currentImageLayer.on('load', handleTileLayerLoad);
         currentImageLayer.on('tileload', updateTileLoadingProgress);
         currentImageLayer.on('tileerror', function (event) {
@@ -8455,7 +8411,7 @@ function addRegionsToMap(mapId) {
     }
 
     regionsToUse.forEach(region => {
-        if (!region.coordinates || region.coordinates.length < 3) {
+        if (!(region.coordinates?.length >= 3 || (selectedMap.regionGeometryUrl && region.coordinateCount >= 3))) {
             console.warn(`Invalid coordinates for region: ${region.name}`);
             return;
         }
@@ -8464,7 +8420,7 @@ function addRegionsToMap(mapId) {
         // to Leaflet points only when the group is first shown or focused.
         const polygon = L.polygon(regionsVisible ? regionRings(region) : [], {
             // Leaflet simplifies in screen pixels on each zoom, retaining source rings.
-            smoothFactor: region.coordinates.length > 500 ? 1.5 : 1,
+            smoothFactor: (region.coordinateCount ?? region.coordinates.length) > 500 ? 1.5 : 1,
             color: region.color || '#3388ff',
             fillColor: region.fillColor || '#3388ff',
             fillOpacity: regionsVisible ? (region.fillOpacity || 0.2) : 0, // Initial opacity based on toggle
@@ -8502,6 +8458,22 @@ function regionRings(region) {
     return region.additionalRings ? [region.coordinates, ...region.additionalRings] : region.coordinates;
 }
 
+async function loadRegionGeometry(resume) {
+    const source = currentMapData;
+    const generation = loadRequestToken;
+    try {
+        await window.SharedUtils.fetchRegionGeometry(source);
+    } catch {
+        if (generation !== loadRequestToken) return;
+        regionsVisible = false;
+        syncOverlayButtons(true);
+        updateActiveFilterChips();
+        showMapNotice('Could not load boundaries. Select the region or turn boundaries on to retry.');
+        return;
+    }
+    if (generation === loadRequestToken && currentMapData === source) return resume();
+}
+
 // --- Update region visibility based on main toggle and filters ---
 function mountRegionGroup() {
     if (!currentRegionGroup || map.hasLayer(currentRegionGroup)) return;
@@ -8522,6 +8494,7 @@ function mountRegionGroup() {
 function updateVisibleRegions() {
     clearRegionHover();
     if (!currentRegionGroup) return;
+    if (regionsVisible && currentMapData?.regionGeometryUrl) return loadRegionGeometry(updateVisibleRegions);
     if (regionsVisible) mountRegionGroup();
 
     // Check the master toggle state

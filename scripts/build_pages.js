@@ -179,11 +179,16 @@ function embedPagesSiteConfig(indexHtml, pagesConfig, appConfigScript) {
     return indexHtml.replace(appConfigScriptPattern, () => `${inlineConfig}\n    <script>${appConfigScript}</script>`);
 }
 
-function embedPagesConfigInIndex(pagesConfig) {
+function embedPagesConfigInIndex(pagesConfig, tileManifest) {
     const destinationPath = resolveOutputPath('index.html');
     const indexHtml = fs.readFileSync(destinationPath, 'utf8');
     const appConfigScript = fs.readFileSync(resolveOutputPath(appConfigPath), 'utf8');
-    fs.writeFileSync(destinationPath, embedPagesSiteConfig(indexHtml, pagesConfig, appConfigScript));
+    const hints = {};
+    for (const { id, cacheVersion } of tileManifest.maps) {
+        if (id === 'main_continent' || id === 'Experimental-December-2026') hints[id] = cacheVersion;
+    }
+    const html = indexHtml.replace('/* tile fingerprints */ {}', () => serializeInlineJson(hints));
+    fs.writeFileSync(destinationPath, embedPagesSiteConfig(html, pagesConfig, appConfigScript));
 }
 
 function createPagesAtlasPayloads(atlasIndex) {
@@ -249,10 +254,21 @@ function splitPagesRoutingData() {
             const mapDocument = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
             const routingUrl = `maps/routing/${dataUrl.replace(/^maps\//, '')}`;
             const { base, routing } = createPagesMapPayloads(mapDocument, routingUrl);
+            // Keep every search field in the first response. Only hidden outlines can wait.
+            if (base.id === 'Experimental-December-2026' && base.startUnmarked && base.regions?.length) {
+                base.regionGeometryUrl = `maps/geometry/${base.id}.json`;
+                const regions = base.regions.map(({ id, coordinates, additionalRings }) =>
+                    ({ id, coordinates, additionalRings }));
+                base.regions = base.regions.map(({ coordinates, additionalRings, ...metadata }) =>
+                    ({ ...metadata, coordinateCount: coordinates.length }));
+                const geometryPath = resolveOutputPath(base.regionGeometryUrl);
+                fs.mkdirSync(path.dirname(geometryPath), { recursive: true });
+                fs.writeFileSync(geometryPath, JSON.stringify({ mapId: base.id, regions }));
+            }
+            if (routing || base.regionGeometryUrl) fs.writeFileSync(dataPath, JSON.stringify(base));
             if (routing) {
                 const routingPath = resolveOutputPath(routingUrl);
                 fs.mkdirSync(path.dirname(routingPath), { recursive: true });
-                fs.writeFileSync(dataPath, JSON.stringify(base));
                 fs.writeFileSync(routingPath, JSON.stringify(routing));
             }
         }
@@ -727,7 +743,7 @@ function buildPagesBundle() {
     splitPagesRoutingData();
     const atlasSearchSplit = splitPagesAtlasSearchIndex();
     const runtimeOptimization = optimizePagesRuntimeAssets();
-    embedPagesConfigInIndex(pagesConfig);
+    embedPagesConfigInIndex(pagesConfig, tileManifest);
     const jsonOptimization = compactPagesJsonAssets();
 
     fs.writeFileSync(path.join(outputDir, '.nojekyll'), '');

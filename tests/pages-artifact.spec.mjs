@@ -139,6 +139,44 @@ test.describe('built routing payloads', () => {
             await expect(layer).toHaveAttribute('aria-pressed', 'false');
         });
 
+        test('overview preloads match the visible tile URLs and skip custom views', async ({ page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            for (const id of ['main_continent', 'Experimental-December-2026']) {
+                await page.goto('about:blank'); // A hash-only navigation reuses the previous document's preload links.
+                await open(page, '#' + id);
+                const urls = await page.evaluate(() => ({
+                    hints: [...document.querySelectorAll('link[rel="preload"][href^="tile/"]')].map(link => link.href).sort(),
+                    tiles: [...document.querySelectorAll('#map .map-tile-layer .leaflet-tile-loaded')].map(img => img.src).sort()
+                }));
+                expect(urls.hints.length).toBeGreaterThan(0);
+                expect(urls.hints).toEqual(urls.tiles);
+            }
+            await open(page, '?view=1000,1000,0#main_continent');
+            await expect(page.locator('link[rel="preload"][href^="tile/"]')).toHaveCount(0);
+        });
+
+        test('hidden December regions stay searchable and recover after a failed boundary request', async ({ page }) => {
+            let requests = 0;
+            await page.route('**/maps/geometry/*.json*', route => ++requests === 1 ? route.abort() : route.continue());
+            await open(page, '#Experimental-December-2026');
+            const id = await page.evaluate(() => {
+                const results = [];
+                const region = allMapRegions[0].regionData;
+                searchMapRegions(region.name.toLowerCase(), results, true);
+                return results.some(result => result.title === region.name) && region.id;
+            });
+            expect(id).toBeTruthy();
+            expect(requests).toBe(0);
+            await page.locator('#toggle-filters-btn').click();
+            await page.locator('#layer-regions').click();
+            await expect.poll(() => requests).toBe(1);
+            await expect.poll(() => page.evaluate(() => regionsVisible)).toBe(false);
+            await page.evaluate(id => focusRegion(id), id);
+            await expect.poll(() => page.evaluate(() => allMapRegions[0].isPopupOpen())).toBe(true);
+            await page.evaluate(id => focusRegion(id), id);
+            expect(requests).toBe(2);
+        });
+
         test('December world opens unmarked and can show island chains together', async ({ page }) => {
             await open(page, '#Experimental-December-2026-s=c');
             const state = () => page.evaluate(() => ({
@@ -158,7 +196,7 @@ test.describe('built routing payloads', () => {
             await expect(page.locator('.leaflet-tile-loaded[src*="Experimental-December-2026/6/32/8.webp"]').first()).toBeVisible();
             await page.evaluate(() => document.querySelector('#toggle-markers-btn').click());
             await expect.poll(state).toMatchObject({ places: true, boundaries: true, roads: true });
-            expect(await page.evaluate(() => currentRegionGroup.getLayers().some(p =>
+            await expect.poll(() => page.evaluate(() => currentRegionGroup.getLayers().some(p =>
                 p.regionData.additionalRings?.length > 1 &&
                 p.getLatLngs().length === p.regionData.additionalRings.length + 1
             ))).toBe(true);
