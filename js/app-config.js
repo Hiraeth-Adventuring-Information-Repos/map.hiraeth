@@ -19,7 +19,7 @@
 
     function getDefaultAssetsConfig() {
         return {
-                version: '0.1.121',
+                version: '0.1.122',
                 stylesheets: [
                     'css/leaflet.css',
                     'css/style.css',
@@ -249,7 +249,7 @@
                 lowQualityMode: false,
                 mobileBreakpoint: 900,
                 starCount: 450,
-                starFps: 30,
+                starFps: 10,
                 tileAssetRoot: 'tile',
                 tilePreviewFadeStartRatio: 0.45,
                 tilePreviewRetireRatio: 0.76,

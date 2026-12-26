@@ -2050,14 +2050,6 @@ function syncDynamicViewportHeight() {
     rootElement.style.setProperty('--app-height', `${Math.round(viewportHeight)}px`);
 }
 
-function syncBottomBarHeightVariable() {
-    const bottomLinkBar = document.getElementById('bottom-link-bar');
-    const bottomBarHeight = (!isEmbeddedView && bottomLinkBar && bottomLinkBar.style.display !== 'none')
-        ? Math.ceil(bottomLinkBar.getBoundingClientRect().height)
-        : 0;
-    rootElement.style.setProperty('--bottom-link-bar-height', `${bottomBarHeight}px`);
-}
-
 function clampFloatingPanels() {
     if (!mobileLayoutV2Enabled || isMobileLayoutActive) return;
     if (typeof applyFeatureDetailDockedWidth === 'function' && typeof applyAtlasSidebarWidth === 'function') {
@@ -2254,13 +2246,9 @@ function syncMiniMapControl() {
     miniMapControlMapId = nextMapId;
 }
 
-function updateMobileLayoutState({ measure = true } = {}) {
-    if (measure) {
-        syncDynamicViewportHeight();
-        syncBottomBarHeightVariable();
-    }
-
-    const active = mobileLayoutV2Enabled && window.innerWidth <= MOBILE_LAYOUT_BREAKPOINT;
+function updateMobileLayoutState({ measure = true, narrow = window.innerWidth <= MOBILE_LAYOUT_BREAKPOINT } = {}) {
+    if (measure) syncDynamicViewportHeight();
+    const active = mobileLayoutV2Enabled && narrow;
     const layoutChanged = active !== isMobileLayoutActive;
     isMobileLayoutActive = active;
 
@@ -4828,9 +4816,9 @@ function setOnboardingVisibility(visible) {
     onboardingCoachmark.hidden = !visible;
 }
 
-function syncSidebarBackdropState() {
-    updateMobileLayoutState({ measure: false });
+function syncSidebarBackdropState(measure = false) {
     const isMobile = window.innerWidth <= MOBILE_LAYOUT_BREAKPOINT;
+    updateMobileLayoutState({ measure, narrow: isMobile });
     const sidebarIsOpen = !container.classList.contains('sidebar-collapsed');
     const legacyDrawerOpen = isMobile && !isMobileLayoutActive && sidebarIsOpen;
     const mobileSurfaceOpen = isMobileLayoutActive && hasOpenMobileSurface();
@@ -7877,19 +7865,25 @@ function finalizeMapLoadState(requestedMapId, selectedMap, usingAlternateMobileI
         currentImageLayer.addTo(map);
     }
 
+    // Share the loader's tile presentation signal. Skip stale completions on map switches.
+    const token = loadRequestToken;
     if (loadingIndicator) {
         setLoadingProgressValue(100);
         const hideDelayMs = parseNonNegativeInteger(options.hideDelayMs, 300);
-        const token = loadRequestToken;
         const dismiss = () => {
             if (token !== loadRequestToken) return;
             clearLoadingProgressTimer();
             loadingIndicator.style.display = 'none';
             loadingIndicator.classList.remove('initial-loader');
             document.documentElement.classList.remove('bootstrap-map-preview-loading');
+            syncMiniMapControl();
         };
         // Gate only the visual transition. Map input and deep links stay synchronous.
         window.SharedUtils.afterTilePaint(currentImageLayer, hideDelayMs, dismiss);
+    } else {
+        requestAnimationFrame(() => {
+            if (token === loadRequestToken) syncMiniMapControl();
+        });
     }
 
     // setupMapLayers already fitted a plain overview. A second fit can round
@@ -7902,12 +7896,6 @@ function finalizeMapLoadState(requestedMapId, selectedMap, usingAlternateMobileI
         applySearchParamsToCurrentMap(params);
     }
     mapRasterLoad?.finish();
-
-    // Give the main viewer a paint before constructing a second Leaflet map.
-    const generation = loadRequestToken;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (generation === loadRequestToken) syncMiniMapControl();
-    }));
 
     trackAnalytics('map_load_success', {
         mapId: requestedMapId,
@@ -8851,9 +8839,7 @@ if (sidebarBackdrop) {
 }
 
 function resizeWorkspace() {
-    syncDynamicViewportHeight();
-    syncBottomBarHeightVariable();
-    syncSidebarBackdropState();
+    syncSidebarBackdropState(true);
 }
 window.addEventListener('resize', debounce(resizeWorkspace, 120));
 window.addEventListener('resize', debounce(positionFilterPanel, 120));

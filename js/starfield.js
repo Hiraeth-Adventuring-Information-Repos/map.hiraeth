@@ -6,7 +6,6 @@
 
     const root = document.documentElement;
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const useOffscreen = typeof OffscreenCanvas !== 'undefined';
     const config = window.AppConfig || null;
     const getConfigValue = (path, fallbackValue) => config ? config.get(path, fallbackValue) : fallbackValue;
     if (getConfigValue('features.stars', true) === false) {
@@ -19,8 +18,8 @@
         ? Math.max(0, Math.round(Number(getConfigValue('performance.starCount', 450)) * 0.45))
         : Math.max(0, Math.round(Number(getConfigValue('performance.starCount', 450))));
     const FPS = lowQualityMode
-        ? Math.max(1, Math.round(Number(getConfigValue('performance.starFps', 30)) * 0.5))
-        : Math.max(1, Math.round(Number(getConfigValue('performance.starFps', 30))));
+        ? Math.max(1, Math.round(Number(getConfigValue('performance.starFps', 10)) * 0.5))
+        : Math.max(1, Math.round(Number(getConfigValue('performance.starFps', 10))));
     const stars = [];
     let width = 0;
     let height = 0;
@@ -30,8 +29,6 @@
     let animationFrameId = null;
     let canvasIsClear = true;
 
-    const offscreen = useOffscreen ? new OffscreenCanvas(1, 1) : null;
-    let bufferCtx = offscreen ? offscreen.getContext('2d') : null;
     const ctx = canvas.getContext('2d', { alpha: true });
 
     function randomBetween(min, max) {
@@ -72,21 +69,12 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         canvasIsClear = true;
 
-        if (offscreen) {
-            offscreen.width = width * dpr;
-            offscreen.height = height * dpr;
-            if (bufferCtx) {
-                bufferCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            }
-        }
-
         return true;
     }
 
     function syncCanvasToContainer(now = performance.now()) {
-        resize();
         if (shouldRender()) {
-            renderFrame(now);
+            if (resize()) renderFrame(now);
         } else {
             clearCanvas();
         }
@@ -95,15 +83,14 @@
     function shouldRender() {
         const theme = root.getAttribute('data-theme') || '';
         if (theme !== 'dark') return false;
-        if (document.hidden) return false;
+        if (document.hidden || document.body.classList.contains('map-chooser-open')) return false;
         return true;
     }
 
     function renderFrame(now) {
         if (!width || !height) return;
 
-        const targetCtx = bufferCtx || ctx;
-        targetCtx.clearRect(0, 0, width, height);
+        ctx.clearRect(0, 0, width, height);
 
         const baseAlpha = 0.35;
         const maxAlpha = 0.7;
@@ -113,49 +100,49 @@
             const alpha = reduced
                 ? 0.55
                 : baseAlpha + (maxAlpha - baseAlpha) * (0.5 + 0.5 * Math.sin(now * 0.001 * star.twinkleSpeed + star.phase));
-            targetCtx.globalAlpha = alpha;
-            targetCtx.beginPath();
-            targetCtx.arc(star.x * width, star.y * height, star.radius, 0, Math.PI * 2);
-            targetCtx.fillStyle = '#ffffff';
-            targetCtx.fill();
+            ctx.globalAlpha = alpha;
+            ctx.beginPath();
+            ctx.arc(star.x * width, star.y * height, star.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
         }
 
-        if (bufferCtx) {
-            ctx.clearRect(0, 0, width, height);
-            ctx.drawImage(offscreen, 0, 0, width, height);
-        }
         canvasIsClear = false;
     }
 
     function clearCanvas() {
         if (canvasIsClear) return;
         ctx.clearRect(0, 0, width, height);
-        if (bufferCtx) bufferCtx.clearRect(0, 0, width, height);
         canvasIsClear = true;
     }
 
+    let frameTimer = null;
     function cancelAnimationLoop() {
+        clearTimeout(frameTimer);
+        frameTimer = null;
         if (animationFrameId === null) return;
         cancelAnimationFrame(animationFrameId);
         animationFrameId = null;
     }
 
+    function paused() {
+        return prefersReducedMotion.matches || root.classList.contains('map-interacting') ||
+            root.classList.contains('bootstrap-map-preview-loading');
+    }
+
     function scheduleAnimationLoop() {
-        if (!running || prefersReducedMotion.matches || !shouldRender() || animationFrameId !== null) return;
-        animationFrameId = requestAnimationFrame(loop);
+        if (!running || !shouldRender() || paused() || animationFrameId !== null || frameTimer !== null) return;
+        // The twinkle changes slowly. Wake for the next sample instead of polling every frame.
+        frameTimer = setTimeout(() => {
+            frameTimer = null;
+            animationFrameId = requestAnimationFrame(loop);
+        }, 1000 / FPS);
     }
 
     function loop(now) {
         animationFrameId = null;
-        if (!running || !shouldRender()) {
-            clearCanvas();
-            return;
-        }
-        const elapsed = now - lastFrame;
-        if (elapsed >= 1000 / FPS) {
-            lastFrame = now;
-            renderFrame(now);
-        }
+        if (!running || !shouldRender() || paused()) return;
+        renderFrame(now);
         scheduleAnimationLoop();
     }
 
@@ -166,12 +153,13 @@
             clearCanvas();
             return;
         }
-        renderFrame(now);
+        if (paused()) cancelAnimationLoop();
+        if (canvasIsClear) resize();
+        if (canvasIsClear) renderFrame(now);
         scheduleAnimationLoop();
     }
 
     function start() {
-        resize();
         createStars();
         running = true;
         lastFrame = performance.now();
@@ -212,7 +200,8 @@
     const themeObserver = new MutationObserver(() => {
         syncAnimationState();
     });
-    themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+    themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
     start();
 })();

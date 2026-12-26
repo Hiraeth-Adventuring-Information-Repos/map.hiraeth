@@ -23,6 +23,7 @@
     --glass-bg-light: rgba(253, 250, 246, 0.75); /* Based on bg-primary w/ alpha */
     --glass-border-light: rgba(160, 82, 45, 0.3); /* Based on Shelf Color w/ alpha */
     --glass-bg: var(--glass-bg-light);
+    --control-surface: color-mix(in srgb, var(--glass-bg) 28%, var(--bg-primary) 72%);
     --glass-border: var(--glass-border-light);
     --popup-bg-light: #f7f1e7;
     --popup-border-light: rgba(132, 92, 62, 0.42);
@@ -152,9 +153,10 @@ html.bootstrap-map-preview-loading :is(#star-field, #atmosphere-layer, .leaflet-
 }
 
 /* --- Keyframes for Moving Clouds --- */
+/* Translate one repeat of the texture without repainting its background. */
 @keyframes moveClouds {
-    from { background-position-x: 0; }
-    to { background-position-x: 1000px; } /* Adjust value based on image width & desired speed */
+    from { translate: calc(-1 * var(--cloud-width)) 0; }
+    to { translate: 0 0; }
 }
 
 @keyframes auroraDrift {
@@ -173,31 +175,6 @@ html.bootstrap-map-preview-loading :is(#star-field, #atmosphere-layer, .leaflet-
     0% { background-position: 30% 114%, 54% 108%, 106% 104%; }
     50% { background-position: 64% 106%, 82% 102%, 88% 112%; }
     100% { background-position: 30% 114%, 54% 108%, 106% 104%; }
-}
-
-@keyframes minimapFrameReveal {
-    0% {
-        opacity: 0;
-        transform: translate3d(18px, 14px, 0) scale(0.9);
-        filter: saturate(72%) brightness(0.86);
-    }
-    62% {
-        opacity: 1;
-        transform: translate3d(-2px, -2px, 0) scale(1.015);
-        filter: saturate(118%) brightness(1.04);
-    }
-    100% {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
-        filter: saturate(108%) brightness(1);
-    }
-}
-
-@keyframes minimapSweep {
-    0% { transform: translateX(-120%) rotate(8deg); opacity: 0; }
-    18% { opacity: 0.55; }
-    58% { opacity: 0.22; }
-    100% { transform: translateX(118%) rotate(8deg); opacity: 0; }
 }
 
 @keyframes snowfallDriftSlow {
@@ -623,8 +600,6 @@ body.embedded-view .skip-link {
     background:
         linear-gradient(180deg, color-mix(in srgb, var(--glass-bg) 94%, var(--bg-primary) 6%), var(--glass-bg)),
         var(--glass-bg);
-    backdrop-filter: blur(12px) saturate(118%);
-    -webkit-backdrop-filter: blur(12px) saturate(118%);
     border-right: 1px solid var(--glass-border);
     width: var(--atlas-sidebar-width);
     padding: 14px 12px;
@@ -1338,15 +1313,6 @@ body.embedded-view .skip-link {
     background: var(--bg-secondary);
 }
 
-#map .leaflet-map-pane,
-#map .leaflet-pane,
-#map .leaflet-image-layer,
-#map .leaflet-overlay-pane svg {
-    backface-visibility: hidden;
-    transform-style: preserve-3d;
-    will-change: transform;
-}
-
 #sidebar-backdrop {
     position: absolute;
     inset: 0;
@@ -1452,16 +1418,8 @@ html.is-mobile-layout #measurement-controls {
     background: linear-gradient(to top, #fdfaf6 0%, #BFE9FF 100%);
 }
 
-#map {
-    will-change: transform, opacity;
-}
-
-.leaflet-pane,
-.leaflet-image-layer,
-#atmosphere-layer {
-    will-change: transform, opacity;
-}
-
+html.map-interacting #map::before,
+html.map-interacting #map::after,
 html.map-interacting #atmosphere-layer,
 html.map-interacting #atmosphere-layer::before,
 html.map-interacting #atmosphere-layer::after,
@@ -1493,7 +1451,8 @@ html.map-interacting #map-blurb {
     position: absolute;
     top: 0;
     left: 0;
-    width: 100%;
+    --cloud-width: 882px;
+    width: calc(100% + var(--cloud-width));
     height: 100%;
     z-index: 0;
     pointer-events: none;
@@ -1516,7 +1475,7 @@ html.map-interacting #map-blurb {
     content: '';
     background-image: var(--cloud-texture-url, url('../images/clouds.webp'));
     background-repeat: repeat-x;
-    background-size: auto 400px;
+    background-size: var(--cloud-width) 400px;
     mix-blend-mode: normal;
     filter: none;
     opacity: 0.6;
@@ -1527,7 +1486,7 @@ html.map-interacting #map-blurb {
     content: '';
     background-image: var(--cloud-texture-url, url('../images/clouds.webp'));
     background-repeat: repeat-x;
-    background-size: auto 400px;
+    background-size: var(--cloud-width) 400px;
     mix-blend-mode: normal;
     filter: none;
     opacity: 0.4;
@@ -1547,7 +1506,7 @@ html.map-interacting #map-blurb {
     content: '';
     background-image: var(--cloud-texture-url, url('../images/clouds.webp'));
     background-repeat: repeat-x;
-    background-size: auto 400px;
+    background-size: var(--cloud-width) 400px;
     mix-blend-mode: normal;
     filter: none;
     animation: moveClouds 90s linear infinite;
@@ -1557,7 +1516,7 @@ html.map-interacting #map-blurb {
     content: '';
     background-image: var(--cloud-texture-url, url('../images/clouds.webp'));
     background-repeat: repeat-x;
-    background-size: auto 400px;
+    background-size: var(--cloud-width) 400px;
     mix-blend-mode: normal;
     filter: none;
     animation: moveClouds 140s linear infinite;
@@ -1758,7 +1717,6 @@ body.embedded-view #search-control-container {
     z-index: 10; /* Decorative background: below Leaflet map-pane (100) */
     opacity: 0;
     transition: opacity var(--theme-transition-total) var(--theme-transition-ease);
-    will-change: opacity, transform;
 }
 
 :root[data-theme="dark"] #star-field {
@@ -1780,9 +1738,7 @@ body.embedded-view #search-control-container {
     top: 50px;
     right: 10px;
     z-index: 999;
-    background-color: var(--glass-bg);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background-color: var(--control-surface);
     border: 1px solid var(--glass-border);
     color: var(--popup-text); /* Use popup text color */
     border-radius: 6px;
@@ -2017,9 +1973,7 @@ html:not(.is-mobile-layout) .leaflet-popup-content:has(> .popup-header-row:first
     justify-content: center;
     gap: 2px;
     z-index: 1002;
-    background-color: var(--glass-bg-light);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background-color: var(--control-surface);
     border: 1px solid var(--glass-border-light);
     color: var(--text-primary);
     border-radius: 4px;
@@ -2230,6 +2184,12 @@ html:not(.is-mobile-layout) .leaflet-popup-content:has(> .popup-header-row:first
 }
 
 #map-controls-container > button { flex-shrink: 0; }
+/* Reserve the common tool slots until the map supplies its capabilities. */
+html.bootstrap-map-preview-loading:not(.is-mobile-layout) #map-controls-container
+    :is(#toggle-markers-btn, #toggle-filters-btn, #measure-tool-btn):not([style]) {
+    display: block;
+    visibility: hidden;
+}
 /* Keep the divider below Fit Map inside the existing gap. */
 html:not(.is-mobile-layout) #map-controls-container #fit-map-btn::after {
     content: "";
@@ -2612,9 +2572,7 @@ html:not(.embedded-view) .container.sidebar-collapsed #current-map-name:not([hid
     left: 50%;
     transform: translateX(-50%);
     z-index: 1000;
-    background-color: var(--glass-bg-light);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background-color: var(--control-surface);
     border: 1px solid var(--glass-border);
     border-radius: 8px;
     padding: 6px 8px;
@@ -3192,35 +3150,18 @@ body:not(.embedded-view) .leaflet-control-minimap {
         0 18px 44px rgba(44, 31, 22, 0.24),
         0 2px 10px rgba(44, 31, 22, 0.22),
         inset 0 0 0 1px color-mix(in srgb, white 34%, transparent) !important;
-    backdrop-filter: blur(12px) saturate(130%) !important;
-    -webkit-backdrop-filter: blur(12px) saturate(130%) !important;
     overflow: hidden !important;
-    animation: minimapFrameReveal 520ms cubic-bezier(0.2, 0.8, 0.18, 1) both;
     transition: width 180ms ease, height 180ms ease, padding 180ms ease;
 }
 
-body:not(.embedded-view) .leaflet-control-minimap::before,
-body:not(.embedded-view) .leaflet-control-minimap::after {
+body:not(.embedded-view) .leaflet-control-minimap::before {
     content: "";
     position: absolute;
     pointer-events: none;
     z-index: 410;
-}
-
-body:not(.embedded-view) .leaflet-control-minimap::before {
     inset: 7px;
-    border: 1px solid color-mix(in srgb, var(--text-secondary) 34%, transparent);
+    border: 1px solid var(--glass-border);
     border-radius: 5px;
-    box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.2);
-}
-
-body:not(.embedded-view) .leaflet-control-minimap::after {
-    top: -30%;
-    bottom: -30%;
-    left: 0;
-    width: 36%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
-    animation: minimapSweep 900ms 140ms ease-out both;
 }
 
 body:not(.embedded-view) .leaflet-control-minimap .leaflet-container {
@@ -3251,8 +3192,7 @@ body:not(.embedded-view) .leaflet-control-minimap:has(> .leaflet-control-minimap
     border-width: 0 !important;
 }
 
-body:not(.embedded-view) .leaflet-control-minimap:has(> .minimized-bottomright)::before,
-body:not(.embedded-view) .leaflet-control-minimap:has(> .minimized-bottomright)::after {
+body:not(.embedded-view) .leaflet-control-minimap:has(> .minimized-bottomright)::before {
     display: none;
 }
 
@@ -3580,7 +3520,6 @@ kbd {
 /* --- Mobile Layout V2 --- */
 :root {
     --app-height: 100dvh;
-    --bottom-link-bar-height: 28px;
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
@@ -3697,8 +3636,6 @@ html.mobile-layout-v2.map-interacting #map-blurb {
         background: var(--mobile-card-bg) !important;
         color: var(--text-primary) !important;
         box-shadow: 0 2px 10px var(--shadow-color) !important;
-        backdrop-filter: blur(8px) !important;
-        -webkit-backdrop-filter: blur(8px) !important;
         line-height: 1 !important;
         transform: none !important;
         pointer-events: auto !important;

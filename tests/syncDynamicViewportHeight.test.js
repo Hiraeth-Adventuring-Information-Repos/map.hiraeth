@@ -16,7 +16,7 @@ function extractFunctionSource(name, endSignature) {
     return appSource.slice(start, end);
 }
 
-const functionSource = extractFunctionSource('syncDynamicViewportHeight', 'function syncBottomBarHeightVariable() {');
+const functionSource = extractFunctionSource('syncDynamicViewportHeight', 'function clampFloatingPanels() {');
 
 let syncDynamicViewportHeight;
 
