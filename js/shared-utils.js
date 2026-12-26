@@ -32,7 +32,8 @@
         const fallbackVersion = typeof window !== 'undefined' && window.APP_ASSET_VERSION
             ? window.APP_ASSET_VERSION
             : '0';
-        const version = encodeURIComponent(String(versionOverride || fallbackVersion));
+        const fingerprint = typeof window !== 'undefined' && window.THUMBNAIL_VERSIONS?.[String(url).split(/[?#]/, 1)[0]];
+        const version = encodeURIComponent(String(versionOverride || fingerprint || fallbackVersion));
         const rawUrl = String(url);
         const hashIndex = rawUrl.indexOf('#');
         const pathAndQuery = hashIndex >= 0 ? rawUrl.slice(0, hashIndex) : rawUrl;
@@ -186,6 +187,76 @@
         }
     }
 
+    function releaseGalleryThumbnails(thumbnails) {
+        // Native lazy loading can compete with the first three images. Give them a
+        // head start, but don't strand the rest of the gallery on a stalled request.
+        function releaseThumbnails() {
+            clearTimeout(timeout);
+            for (const [image, src] of thumbnails.pending.splice(0)) {
+                if (image.isConnected) image.src = src;
+            }
+        }
+        const timeout = setTimeout(releaseThumbnails, 800);
+        Promise.allSettled(thumbnails.eager).then(releaseThumbnails);
+    }
+
+    function prepareGalleryCard(card, entry, loadDefinition) {
+        let timer;
+        function cancel() {
+            clearTimeout(timer);
+        }
+        function schedule() {
+            cancel();
+            if (navigator.connection?.saveData || isRoutingExperimentEnabled(location.search)) return;
+            // Reuse the viewer's in-flight definition. A failed hint is retried on selection.
+            timer = setTimeout(() => {
+                if (card.isConnected && card.matches(':hover, :focus-visible')) {
+                    loadDefinition(entry.id, entry).catch(() => {});
+                }
+            }, 50);
+        }
+        card.addEventListener('pointerenter', event => {
+            if (event.pointerType === 'mouse') schedule();
+        });
+        card.addEventListener('focus', () => {
+            if (card.matches(':focus-visible')) schedule();
+        });
+        for (const event of ['pointerleave', 'blur', 'click']) card.addEventListener(event, cancel);
+    }
+
+    // Only predict a small full-map level. Use the manifest even while the
+    // selected map's full definition is still in flight.
+    function preloadGalleryTiles(entry) {
+        const source = entry.tileSource;
+        if (!source?.cacheVersion || navigator.connection?.saveData) return;
+        const overview = window.selectMapOverview?.(entry.id);
+        const urls = [];
+        if (overview) {
+            urls.push(withAssetVersion(overview.url));
+        } else {
+            const scale = Math.min(innerWidth / entry.width, innerHeight / entry.height);
+            const z = Math.max(source.minZoom, Math.round(Math.log2(scale)) + source.zoomOffset);
+            const span = source.tileSize * 2 ** (source.zoomOffset - z);
+            const cols = Math.ceil(entry.width / span);
+            const rows = Math.ceil(entry.height / span);
+            if (!(cols > 0 && rows > 0 && cols * rows <= 12 && z <= source.maxZoom)) return;
+            for (let x = 0; x < cols; x++) {
+                for (let y = 0; y < rows; y++) {
+                    const path = source.urlTemplate.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+                    urls.push(withAssetVersion(path, source.cacheVersion));
+                }
+            }
+        }
+        for (const href of urls) {
+            const link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'image';
+            link.href = href;
+            link.onload = link.onerror = () => link.remove();
+            document.head.appendChild(link);
+        }
+    }
+
     function debounce(func, wait) {
         let timeout;
         function debounced(...args) {
@@ -201,6 +272,9 @@
         isRoutingExperimentEnabled,
         withRoutingExperiment,
         preserveRoutingExperimentLinks,
+        releaseGalleryThumbnails,
+        prepareGalleryCard,
+        preloadGalleryTiles,
         debounce,
         withAssetVersion,
         fetchJsonAsset,

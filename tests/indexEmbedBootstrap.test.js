@@ -46,7 +46,7 @@ assert.ok(
 assert.match(indexSource, /if \(options\.fetchPriority\) link\.fetchPriority = options\.fetchPriority/);
 assert.match(indexSource, /appendPreload\(`maps\/atlas-index\.json\?v=\$\{version\}`, "fetch"/);
 assert.match(indexSource, /const directMapPreview = previewOverrides\[directMapId\] \|\| `maps\/\$\{directMapId\}\.mini\.webp`/);
-assert.match(indexSource, /window\.__HIRAETH_DIRECT_MAP_PREVIEW__ = `\$\{directMapPreview\}\$\{previewSeparator\}v=\$\{version\}`/);
+assert.match(indexSource, /window\.__HIRAETH_DIRECT_MAP_PREVIEW__ = `\$\{directMapPreview\}\$\{previewSeparator\}v=\$\{window\.THUMBNAIL_VERSIONS\[directMapPreview\] \|\| version\}`/);
 assert.match(indexSource, /window\.__HIRAETH_DIRECT_MAP_DATA_URL__ = dataUrlOverrides\[directMapId\] \|\| `maps\/\$\{directMapId\}\.json`/);
 assert.match(indexSource, /appendPreload\(window\.__HIRAETH_DIRECT_MAP_PREVIEW__, "image", \{ fetchPriority: "high" \}\)/);
 assert.match(indexSource, /appendPreload\(`\$\{window\.__HIRAETH_DIRECT_MAP_DATA_URL__\}\?v=\$\{version\}`, "fetch", \{[\s\S]*fetchPriority: "high"[\s\S]*\}\)/);

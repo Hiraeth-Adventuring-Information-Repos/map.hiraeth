@@ -376,6 +376,12 @@ html {
         filter 220ms ease;
 }
 
+:where(.map-chooser-grid) > .map-chooser-card:nth-child(-n+3) {
+    animation: none;
+    opacity: 1;
+    transform: none;
+}
+
 .map-chooser-card:hover,
 .map-chooser-card:focus-visible {
     border-color: rgba(97, 181, 255, 0.96);

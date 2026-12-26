@@ -55,6 +55,33 @@ test.describe('built routing payloads', () => {
         await expect.poll(() => clouds.length).toBe(1);
     });
 
+    test('Fair hover warms only data and selection starts tiles before it resolves', async ({ page }) => {
+        const requests = [];
+        page.on('request', request => requests.push(new URL(request.url()).pathname));
+        let resume;
+        const pending = new Promise(resolve => { resume = resolve; });
+        await page.route('**/maps/Fair-Content.json*', async route => {
+            await pending;
+            await route.continue();
+        });
+        await page.goto(builtBase + '/?gallery=true');
+        const fair = page.locator('.map-chooser-card').first();
+        const tiles = () => requests.filter(path => path.includes('/tile/'));
+        try {
+            await expect(fair).toHaveCSS('animation-name', 'none');
+            await expect(fair.locator('img')).toHaveAttribute('src', /mini\.webp\?v=[a-f0-9]{20}$/);
+            await fair.hover();
+            await expect.poll(() => requests.includes('/maps/Fair-Content.json')).toBe(true);
+            expect(tiles()).toHaveLength(0);
+            await fair.click();
+            await expect.poll(() => tiles().length).toBeGreaterThan(0);
+        } finally {
+            resume();
+        }
+        await expect(page.locator('#map .leaflet-tile-loaded').first()).toBeVisible();
+        expect(requests.filter(path => path === '/maps/Fair-Content.json')).toHaveLength(1);
+    });
+
     test('Night Sky works by direct link only on mobile', async ({ page }) => {
         await page.setViewportSize({ width: 375, height: 812 });
         await page.goto(builtBase + '/?gallery=true');

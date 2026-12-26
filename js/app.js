@@ -4318,6 +4318,7 @@ function createMapChooserCard(mapInfo, index, activeMapId, thumbnails) {
 
     card.appendChild(media);
     card.appendChild(copy);
+    window.SharedUtils.prepareGalleryCard(card, mapInfo, thumbnails.loadDefinition);
     card.addEventListener('click', (event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
@@ -4325,6 +4326,7 @@ function createMapChooserCard(mapInfo, index, activeMapId, thumbnails) {
             ...history.state, galleryCard: mapInfo.id, galleryScroll: mapChooserElement.scrollTop,
             archiveOpen: !!mapChooserGrid.querySelector('details[open]'), galleryQuery: galleryFind.value
         }, '');
+        window.SharedUtils.preloadGalleryTiles(mapInfo);
         openMapFromChooser(mapInfo);
     });
 
@@ -4412,7 +4414,7 @@ function renderMapChooser(items = mapData) {
         return;
     }
 
-    const thumbnails = { eager: [], pending: [] };
+    const thumbnails = { eager: [], pending: [], loadDefinition: getMapDefinition };
     const entriesFragment = document.createDocumentFragment();
     entries.forEach((entry, index) => {
         entriesFragment.appendChild(createMapChooserCard(entry, index, activeMapId, thumbnails));
@@ -4455,17 +4457,7 @@ function renderMapChooser(items = mapData) {
         details.appendChild(archiveGrid);
         mapChooserGrid.appendChild(details);
     }
-    // Native lazy loading can compete with the first three images. Give them a
-    // head start, but don't strand the rest of the gallery on a stalled request.
-    function releaseThumbnails() {
-        clearTimeout(timeout);
-        for (const [image, src] of thumbnails.pending.splice(0)) {
-            if (image.isConnected) image.src = src;
-        }
-    }
-    const timeout = setTimeout(releaseThumbnails, 800);
-    Promise.allSettled(thumbnails.eager).then(releaseThumbnails);
-
+    window.SharedUtils.releaseGalleryThumbnails(thumbnails);
     galleryFind.value = history.state?.galleryQuery || '';
     filterGallery();
 }

@@ -84,9 +84,16 @@ async function main() {
     assert.equal(await cachedResponse.text(), 'tile-pixels');
     assert.deepEqual(fetchCalls, [tileRequest.url], 'repeat tile requests should survive shell releases in the stable cache');
 
+    const preview = new Request('https://maps.hiraeth.wiki/maps/Fair-Content.mini.webp?v=0123456789abcdef0123');
+    await dispatchFetch(preview);
     let activatePromise = null;
     listeners.get('activate')({ waitUntil(promise) { activatePromise = promise; } });
     await activatePromise;
+    await dispatchFetch(preview);
+    assert.equal(fetchCalls.filter(url => url === preview.url).length, 1);
+    const updated = new Request(preview.url.replace(/0123$/, 'abcd'));
+    await dispatchFetch(updated);
+    assert.equal(fetchCalls.at(-1), updated.url);
     assert.equal(deletedCaches.includes('hag-assets-old'), true);
     assert.equal(deletedCaches.includes('hag-tiles-v1'), false);
     assert.equal(cacheStores.has('hag-tiles-v1'), true);

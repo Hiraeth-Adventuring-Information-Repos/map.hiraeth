@@ -308,7 +308,9 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    if (isVersionedTileRequest(url)) {
+    // Fingerprinted thumbnails share the bounded cross-release tile cache.
+    const thumbnail = url.pathname.endsWith('.mini.webp') && /^[a-f0-9]{20}$/.test(url.searchParams.get('v'));
+    if (isVersionedTileRequest(url) || thumbnail) {
         respondWithCacheTask(event, persistentTileCacheTask(request));
         return;
     }

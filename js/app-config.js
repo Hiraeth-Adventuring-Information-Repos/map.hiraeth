@@ -19,7 +19,7 @@
 
     function getDefaultAssetsConfig() {
         return {
-                version: '0.1.124',
+                version: '0.1.125',
                 stylesheets: [
                     'css/leaflet.css',
                     'css/style.css',

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { assertPublicMapData } = require('./public_map_data.js');
 const { transformSync } = require('esbuild');
@@ -187,7 +188,15 @@ function embedPagesConfigInIndex(pagesConfig, tileManifest) {
     for (const { id, cacheVersion } of tileManifest.maps) {
         if (id === 'main_continent' || id === 'Experimental-December-2026') hints[id] = cacheVersion;
     }
-    const html = indexHtml.replace('/* tile fingerprints */ {}', () => serializeInlineJson(hints));
+    const thumbnails = {};
+    for (const name of fs.readdirSync(resolveOutputPath('maps')).sort()) {
+        if (!name.endsWith('.mini.webp')) continue;
+        const file = `maps/${name}`;
+        thumbnails[file] = createHash('sha256').update(fs.readFileSync(resolveOutputPath(file))).digest('hex').slice(0, 20);
+    }
+    const html = indexHtml
+        .replace('/* thumbnail fingerprints */ {}', () => serializeInlineJson(thumbnails))
+        .replace('/* tile fingerprints */ {}', () => serializeInlineJson(hints));
     fs.writeFileSync(destinationPath, embedPagesSiteConfig(html, pagesConfig, appConfigScript));
 }
 
