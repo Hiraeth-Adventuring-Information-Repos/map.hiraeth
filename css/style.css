@@ -367,7 +367,7 @@ html {
     text-align: left;
     opacity: 0;
     transform: translate3d(0, 22px, 0);
-    animation: chooserCardReveal 150ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+    animation: chooserCardReveal 70ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
     transition:
         border-color 180ms ease,
         box-shadow 220ms ease,

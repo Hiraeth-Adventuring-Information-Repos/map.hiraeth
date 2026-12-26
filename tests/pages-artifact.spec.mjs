@@ -17,6 +17,18 @@ test.describe('built routing payloads', () => {
     });
     test.afterAll(async () => { if (builtServer) await new Promise(resolve => builtServer.close(resolve)); });
 
+    test('gallery preloads match the first three eager thumbnails', async ({ page }) => {
+        await page.goto(builtBase + '/?gallery=true');
+        const eager = page.locator('.map-chooser-card-media img[loading="eager"]');
+        await expect(eager.first()).toBeVisible();
+        const urls = await eager.evaluateAll(images => images.slice(0, 3).map(image => image.src));
+        const hints = page.locator('link[rel="preload"][href*=".mini.webp"]');
+        await expect(hints).toHaveCount(3);
+        expect(await hints.evaluateAll(links => links.map(link => link.href))).toEqual(urls);
+        await page.goto(builtBase + '/#main_continent');
+        await expect(hints).toHaveCount(1);
+    });
+
     test('Night Sky works by direct link only on mobile', async ({ page }) => {
         await page.setViewportSize({ width: 375, height: 812 });
         await page.goto(builtBase + '/?gallery=true');
