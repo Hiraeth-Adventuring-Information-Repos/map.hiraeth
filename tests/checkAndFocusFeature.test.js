@@ -24,6 +24,7 @@ const path = require('path');
     global.currentMapData = { name: 'Fair' };
     global.showMapNotice = text => { global.mapNotice = text; };
     // Global mocks
+    global.mountRegionGroup = () => {};
     global.allMapMarkers = [];
     global.allMapMarkersById = new Map();
     global.allMapRegionsById = new Map();

@@ -5,7 +5,7 @@ const fs = require('fs');
 const appSource = fs.readFileSync(__dirname + '/../js/app.js', 'utf8');
 
 // Extract the refreshLucideIcons function logic
-const startIndex = appSource.indexOf('function refreshLucideIcons() {');
+const startIndex = appSource.indexOf('function refreshLucideIcons(root) {');
 const nextFunctionIndex = appSource.indexOf('// --- Measurement Tool State ---', startIndex);
 const functionString = appSource.substring(startIndex, nextFunctionIndex);
 
@@ -13,6 +13,11 @@ let refreshLucideIcons;
 eval(`refreshLucideIcons = ${functionString}`);
 
 describe('refreshLucideIcons', () => {
+    it('limits refreshes to the supplied subtree', () => {
+        const root = {};
+        window.lucide = { createIcons: options => assert.equal(options.root, root) };
+        refreshLucideIcons(root);
+    });
     beforeEach(() => {
         global.window = {};
     });

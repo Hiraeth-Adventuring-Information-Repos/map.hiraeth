@@ -123,9 +123,9 @@ if (typeof document !== 'undefined') {
     document.documentElement.classList.toggle('is-firefox', isFirefox);
 }
 
-function refreshLucideIcons() {
+function refreshLucideIcons(root) {
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
-        window.lucide.createIcons();
+        window.lucide.createIcons(root ? { root } : {});
     }
 }
 
@@ -2033,6 +2033,7 @@ function openMobileToolsPanel({ panelMode = null, triggerButton = null } = {}) {
 }
 
 mobileLayoutV2Enabled = resolveMobileLayoutV2Enabled();
+refreshLucideIcons();
 updateMobileLayoutState();
 setSearchScope(SEARCH_SCOPE_MAP);
 
@@ -2058,7 +2059,9 @@ function syncBottomBarHeightVariable() {
 function clampFloatingPanels() {
     if (!mobileLayoutV2Enabled || isMobileLayoutActive) return;
     if (typeof applyFeatureDetailDockedWidth === 'function' && typeof applyAtlasSidebarWidth === 'function') {
-        applyFeatureDetailDockedWidth(featureDetailDockedWidth);
+        if (featureDetailSheetOpen && featureDetailSheetDocked) {
+            applyFeatureDetailDockedWidth(featureDetailDockedWidth);
+        }
         applyAtlasSidebarWidth(atlasSidebarWidth);
     }
     if (typeof applyFloatingFeatureDetailGeometry === 'function' && featureDetailSheetOpen && !featureDetailSheetDocked && featureDetailFloatingGeometry) {
@@ -2248,9 +2251,11 @@ function syncMiniMapControl() {
     miniMapControlMapId = nextMapId;
 }
 
-function updateMobileLayoutState() {
-    syncDynamicViewportHeight();
-    syncBottomBarHeightVariable();
+function updateMobileLayoutState({ measure = true } = {}) {
+    if (measure) {
+        syncDynamicViewportHeight();
+        syncBottomBarHeightVariable();
+    }
 
     const active = mobileLayoutV2Enabled && window.innerWidth <= MOBILE_LAYOUT_BREAKPOINT;
     const layoutChanged = active !== isMobileLayoutActive;
@@ -2288,7 +2293,7 @@ function updateMobileLayoutState() {
             toggleBtn.title = collapsed ? 'Expand Maps sidebar (S)' : 'Collapse Maps sidebar (S)';
             toggleBtn.setAttribute('aria-label', collapsed ? 'Expand Maps sidebar' : 'Collapse Maps sidebar');
             toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-            refreshLucideIcons();
+            refreshLucideIcons(toggleBtn);
         }
     }
     syncMobileSheetPlacement();
@@ -2786,6 +2791,7 @@ function focusSidebarSelectedFeature() {
         if (isMobileLayoutActive) map.setView(layer.getLatLng(), Math.max(map.getZoom(), 1), { animate: false });
         else map.flyTo(layer.getLatLng(), Math.max(map.getZoom(), 1), getZoomAnimationOptions());
     } else if (typeof layer.getBounds === 'function') {
+        if (layer.regionData) mountRegionGroup();
         map.fitBounds(layer.getBounds(), { maxZoom: Math.max(map.getZoom(), 1), ...getZoomAnimationOptions() });
     }
     layer.openPopup?.();
@@ -2973,7 +2979,8 @@ function scheduleWorkspaceMapResize() {
 }
 
 function getWorkspaceWidthLimits() {
-    const containerWidth = container?.clientWidth || window.innerWidth;
+    // The full-width workspace tracks the viewport even when the gallery hides it.
+    const containerWidth = window.innerWidth;
     const atlasAllowance = featureDetailSheetOpen && featureDetailSheetDocked
         ? featureDetailDockedWidth
         : 0;
@@ -4061,6 +4068,9 @@ function shouldShowMapChooserForMapId(mapId) {
 
 function setMapChooserVisible(visible) {
     if (!mapChooserElement) return;
+    if (!visible && mapData?.length && !mapListElement.childElementCount) {
+        populateSidebar(mapListElement, mapData);
+    }
     container.inert = visible;
     if (visible) document.title = 'Map Gallery · Hiraeth';
     else if (currentMapData) document.title = `${currentMapData.name} · Hiraeth`;
@@ -4817,7 +4827,7 @@ function setOnboardingVisibility(visible) {
 }
 
 function syncSidebarBackdropState() {
-    updateMobileLayoutState();
+    updateMobileLayoutState({ measure: false });
     const isMobile = window.innerWidth <= MOBILE_LAYOUT_BREAKPOINT;
     const sidebarIsOpen = !container.classList.contains('sidebar-collapsed');
     const legacyDrawerOpen = isMobile && !isMobileLayoutActive && sidebarIsOpen;
@@ -4828,7 +4838,6 @@ function syncSidebarBackdropState() {
         sidebarBackdrop.setAttribute('aria-hidden', (legacyDrawerOpen || mobileSurfaceOpen) ? 'false' : 'true');
     }
     syncMobileSearchPanelState();
-    clampFloatingPanels();
 }
 
 function findMapRecursive(items, id) {
@@ -5293,7 +5302,7 @@ function setSidebarState(state, updateHash = true) {
             toggleBtn.setAttribute('aria-label', 'Collapse Maps sidebar');
             toggleBtn.setAttribute('aria-expanded', 'true');
         }
-        refreshLucideIcons();
+        refreshLucideIcons(toggleBtn);
 
         // Invalidate map size after CSS transition completes
         setTimeout(() => {
@@ -6244,6 +6253,7 @@ function searchMapRegions(searchTerm, results, searchFiltersCurrentMap) {
                         mention: match.matchedByContent,
                         score: match.score,
                         onSelect: () => {
+                            mountRegionGroup();
                             map.fitBounds(layer.getBounds(), { maxZoom: Math.max(map.getZoom(), 1), ...getZoomAnimationOptions() });
                             layer.openPopup();
                             return layer;
@@ -7430,6 +7440,7 @@ function focusRegion(regionName) {
     const targetLayer = allMapRegionsById.get(regionName) || allMapRegionsByName.get(regionName);
 
     if (targetLayer) {
+        mountRegionGroup();
         map.fitBounds(targetLayer.getBounds(), { animate: false });
         targetLayer.openPopup();
         return true;
@@ -8011,7 +8022,8 @@ async function fetchMapDefinitionOrAbort(requestedMapId, manifestEntry, requestT
 
 function setupMapLayers(selectedMap, requestedMapId, mapImageUrl, updateHash) {
     currentMarkerGroup = L.layerGroup();
-    currentRegionGroup = L.layerGroup().addTo(map);
+    // Register regions together before asking Leaflet to project them.
+    currentRegionGroup = L.layerGroup();
     currentRoadGroup = L.layerGroup().addTo(map);
 
     const mapHeight = selectedMap.height;
@@ -8358,6 +8370,11 @@ async function loadMap(mapId, updateHash = true, preResolvedMap = null, { waitFo
         }
     };
     setupMapImageLoading({ requestedMapId, selectedMap, mapImageUrl, usingAlternateMobileImage, loadStartedAt, updateHash, requestToken });
+    // Let the browser dispatch pending image requests before building overlays.
+    if (currentMapBaseLayerMode === 'tile' && !currentMapOverview) {
+        await Promise.resolve();
+        if (requestToken !== loadRequestToken) return;
+    }
     renderMapFeatures(selectedMap, requestedMapId);
     finalizeMapUI(requestedMapId, selectedMap);
     pushMapHistoryState(requestedMapId, updateHash, selectedMap.name);
@@ -8440,6 +8457,8 @@ function addRegionsToMap(mapId) {
         // Leaflet uses even-odd fill for disjoint islands and interior holes.
         const rings = region.additionalRings ? [region.coordinates, ...region.additionalRings] : region.coordinates;
         const polygon = L.polygon(rings, {
+            // Leaflet simplifies in screen pixels on each zoom, retaining source rings.
+            smoothFactor: region.coordinates.length > 500 ? 1.5 : 1,
             color: region.color || '#3388ff',
             fillColor: region.fillColor || '#3388ff',
             fillOpacity: regionsVisible ? (region.fillOpacity || 0.2) : 0, // Initial opacity based on toggle
@@ -8463,7 +8482,6 @@ function addRegionsToMap(mapId) {
             });
         }
         currentRegionGroup.addLayer(polygon);
-        polygon.bringToBack(); // Ensure regions are behind markers
         allMapRegions.push(polygon);
         if (region.id && !allMapRegionsById.has(region.id)) {
             allMapRegionsById.set(region.id, polygon);
@@ -8475,9 +8493,16 @@ function addRegionsToMap(mapId) {
 }
 
 // --- Update region visibility based on main toggle and filters ---
+function mountRegionGroup() {
+    if (!currentRegionGroup || map.hasLayer(currentRegionGroup)) return;
+    currentRegionGroup.addTo(map);
+    for (const polygon of allMapRegions) polygon.bringToBack();
+}
+
 function updateVisibleRegions() {
     clearRegionHover();
     if (!currentRegionGroup) return;
+    if (regionsVisible) mountRegionGroup();
 
     // Check the master toggle state
     const allTypesChecked = filterToggleAllCheckbox.checked && !filterToggleAllCheckbox.indeterminate;
@@ -8718,7 +8743,7 @@ function populateSidebar(parentElement, items) {
         items.forEach((item) => {
             parentElement.appendChild(createSidebarListItem(item));
         });
-        refreshLucideIcons();
+        refreshLucideIcons(parentElement);
         return;
     }
 
@@ -8734,7 +8759,7 @@ function populateSidebar(parentElement, items) {
 
         parentElement.appendChild(createSidebarGroupItem(groupLabel, items));
     });
-    refreshLucideIcons();
+    refreshLucideIcons(parentElement);
 }
 // populateSidebar is now called within initializeApp after data is loaded
 
@@ -8832,20 +8857,22 @@ if (sidebarBackdrop) {
     });
 }
 
-window.addEventListener('resize', debounce(syncSidebarBackdropState, 120));
+function resizeWorkspace() {
+    syncDynamicViewportHeight();
+    syncBottomBarHeightVariable();
+    syncSidebarBackdropState();
+}
+window.addEventListener('resize', debounce(resizeWorkspace, 120));
 window.addEventListener('resize', debounce(positionFilterPanel, 120));
-window.addEventListener('resize', debounce(clampFloatingPanels, 120));
 window.addEventListener('orientationchange', () => {
     setTimeout(() => {
-        syncSidebarBackdropState();
+        resizeWorkspace();
         positionFilterPanel();
-        clampFloatingPanels();
     }, 120);
 });
 if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', debounce(() => {
         updateMobileLayoutState();
-        clampFloatingPanels();
     }, 80));
 }
 document.addEventListener('touchstart', markControlTouch, { passive: true, capture: true });
@@ -10459,8 +10486,8 @@ function initializeAppGlobalUIState() {
 
     applyEmbeddedViewOverrides();
 
-    // Populate sidebar now that mapData is ready
-    populateSidebar(mapListElement, mapData);
+    // Gallery visitors may never open a map. Build the sidebar on first use.
+    if (!shouldShowMapChooserForMapId(parseHash().mapId)) populateSidebar(mapListElement, mapData);
     initializeGMPillDrag();
 }
 

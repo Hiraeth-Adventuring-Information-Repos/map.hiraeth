@@ -32,6 +32,7 @@ function createNavigation(reducedMotion, zoom = -1) {
             fitBounds: (...args) => calls.push({ method: 'fitBounds', args })
         },
         allMapMarkers: [marker], allMapRegions: [region], allMapLines: [line],
+        mountRegionGroup() {},
         currentMarkerGroup: { hasLayer: () => true }, currentRegionGroup: {}, currentRoadGroup: {},
         isMobileLayoutActive: false, selectedPlaceType: '', markersVisible: true, filterToggleAllCheckbox: { checked: true, indeterminate: false },
         getPoiGroup: type => type, normalizeSearchValue: value => value,

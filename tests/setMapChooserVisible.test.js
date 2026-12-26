@@ -17,6 +17,7 @@ const snippet = appSource.slice(start, end);
 
 const document = {}, container = {}, history = { state: null };
 let currentMapData = null;
+const mapData = [];
 let mapChooserElement = null;
 let bodyElement = null;
 let galleryFind = null;

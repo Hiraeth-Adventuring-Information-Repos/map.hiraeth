@@ -219,3 +219,33 @@ test('arrow keys navigate pending search results while focus stays visible', asy
     await expect(input).toBeFocused();
     await expect(input).toHaveCSS('outline-style', 'solid');
 });
+
+test('gallery builds the atlas sidebar once on entry to the viewer', async ({ page }) => {
+    await page.goto(`${base}/?gallery=true`);
+    const fair = page.locator('.map-chooser-card[data-map-id="main_continent"]');
+    await expect(fair).toBeVisible();
+    await expect(page.locator('#map-list > li')).toHaveCount(0);
+    await fair.click();
+    await expect(page.locator('#map-list .folder-header.active')).toHaveAttribute('data-map-id', 'main_continent');
+    const rows = await page.locator('#map-list > li').count();
+    await page.goBack();
+    await fair.click();
+    await expect(page.locator('#map-list > li')).toHaveCount(rows);
+});
+
+test('an unmarked map keeps searchable regions detached until first use', async ({ page }) => {
+    await openMap(page, 'Experimental-December-2026');
+    const state = await page.evaluate(() => {
+        const count = allMapRegions.length;
+        const detached = !map.hasLayer(currentRegionGroup);
+        const first = allMapRegions[0];
+        const focused = focusRegion(first.regionData.name);
+        const popup = first.isPopupOpen();
+        map.closePopup();
+        toggleMarkersVisibility();
+        return { count, detached, focused, popup, visible: allMapRegions.every(layer => map.hasLayer(layer)),
+            layers: currentRegionGroup.getLayers().length };
+    });
+    expect(state.count).toBeGreaterThan(0);
+    expect(state).toMatchObject({ detached: true, focused: true, popup: true, visible: true, layers: state.count });
+});
