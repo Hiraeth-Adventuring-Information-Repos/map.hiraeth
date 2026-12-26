@@ -14,6 +14,7 @@ const {
     defaultTileCachePath,
     embedPagesSiteConfig,
     getDirectorySizeBytes,
+    maxDecemberDetailBytes,
     maxPagesBundleBytes,
     minifyPagesRuntimeSource,
     pagesAtlasSearchIndexPath,
@@ -156,6 +157,23 @@ try {
         () => assertPagesBundleSize(temporaryBundle, 7),
         /Pages bundle is .* expected no more than/
     );
+    // Use sparse files to exercise the exact limits without generating tiles.
+    const planet = path.join(temporaryBundle, 'tile', 'Experimental-December-2026');
+    const native = path.join(planet, '7', '63', '21.webp');
+    fs.mkdirSync(path.dirname(native), { recursive: true });
+    fs.writeFileSync(native, '');
+    fs.truncateSync(native, maxDecemberDetailBytes);
+    assert.equal(assertPagesBundleSize(temporaryBundle, 8), maxDecemberDetailBytes + 8);
+    fs.truncateSync(native, maxDecemberDetailBytes + 1);
+    assert.throws(() => assertPagesBundleSize(temporaryBundle), /December level 7 is/);
+    fs.truncateSync(native, 1);
+    for (const folder of [path.join(planet, '6'), path.join(temporaryBundle, 'tile', 'other', '7')]) {
+        fs.mkdirSync(folder, { recursive: true });
+        const file = path.join(folder, '1.webp');
+        fs.writeFileSync(file, 'x');
+        assert.throws(() => assertPagesBundleSize(temporaryBundle, 8), /Pages bundle is/);
+        fs.unlinkSync(file);
+    }
 } finally {
     fs.rmSync(temporaryBundle, { recursive: true, force: true });
 }
@@ -165,6 +183,7 @@ assert.equal(
     225 * 1024 * 1024,
     'Pages bundle budget should leave room for higher-quality tiles without allowing duplicate full maps back in'
 );
+assert.ok(maxPagesBundleBytes + maxDecemberDetailBytes <= 900 * 1024 * 1024);
 
 assert.equal(shouldCopyRuntimeAsset('images/poi-icons/city.png'), false);
 assert.equal(shouldCopyRuntimeAsset('images/poi-icons/city.svg'), true);
