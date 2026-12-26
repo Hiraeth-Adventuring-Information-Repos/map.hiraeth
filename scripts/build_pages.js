@@ -11,9 +11,6 @@ const repoRoot = path.resolve(__dirname, '..');
 const outputDir = path.join(repoRoot, 'dist');
 const defaultTileCachePath = path.join(repoRoot, '.cache', 'pages-tiles');
 const maxPagesBundleBytes = 225 * 1024 * 1024;
-// Only the planet's native, on-demand close-ups get a separate budget.
-// The overview, other zooms, and all other maps still share the original cap.
-const maxDecemberDetailBytes = 640 * 1024 * 1024;
 const appConfigPath = 'js/app-config.js';
 
 const runtimeFiles = [
@@ -702,17 +699,10 @@ function getDirectorySizeBytes(directoryPath) {
 
 function assertPagesBundleSize(directoryPath, maxBytes = maxPagesBundleBytes) {
     const bundleSizeBytes = getDirectorySizeBytes(directoryPath);
-    const detailBytes = getDirectorySizeBytes(path.join(directoryPath, 'tile', 'Experimental-December-2026', '7'));
-    const limits = [
-        ['December level 7', detailBytes, maxDecemberDetailBytes],
-        ['Pages bundle', bundleSizeBytes - detailBytes, maxBytes]
-    ];
-    for (const [label, size, limit] of limits) {
-        if (size > limit) {
-            const actualMiB = (size / 1024 / 1024).toFixed(1);
-            const maximumMiB = (limit / 1024 / 1024).toFixed(1);
-            throw new Error(`${label} is ${actualMiB} MiB; expected no more than ${maximumMiB} MiB.`);
-        }
+    if (bundleSizeBytes > maxBytes) {
+        const actualMiB = (bundleSizeBytes / 1024 / 1024).toFixed(1);
+        const maximumMiB = (maxBytes / 1024 / 1024).toFixed(1);
+        throw new Error(`Pages bundle is ${actualMiB} MiB; expected no more than ${maximumMiB} MiB.`);
     }
     return bundleSizeBytes;
 }
@@ -819,7 +809,6 @@ module.exports = {
     hasGeneratedTileSource,
     ignoredAssetFileNames: [...ignoredAssetFileNames],
     getDirectorySizeBytes,
-    maxDecemberDetailBytes,
     maxPagesBundleBytes,
     minifyPagesRuntimeSource,
     optimizePagesRuntimeAssets,
