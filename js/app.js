@@ -4219,7 +4219,7 @@ function getMapChooserRegionCount(mapInfo) {
     return Number.isInteger(count) && count >= 0 ? count : 0;
 }
 
-function createMapChooserCard(mapInfo, index, activeMapId) {
+function createMapChooserCard(mapInfo, index, activeMapId, thumbnails) {
     const card = document.createElement('a');
     card.href = buildAppUrlWithHash(generateHash(mapInfo.id, currentSidebarState), clearTransientMapSearchParams());
     card.className = 'map-chooser-card';
@@ -4251,7 +4251,13 @@ function createMapChooserCard(mapInfo, index, activeMapId) {
         image.dataset.fallbackSrc = withAssetVersion(imageSources.fallback);
     }
     image.addEventListener('error', handleMapChooserImageError);
-    image.src = imageSources.preview ? withAssetVersion(imageSources.preview) : '';
+    const src = imageSources.preview ? withAssetVersion(imageSources.preview) : '';
+    if (image.loading === 'lazy') {
+        thumbnails.pending.push([image, src]);
+    } else {
+        image.src = src;
+        thumbnails.eager.push(image.decode?.());
+    }
     media.appendChild(image);
 
     const copy = document.createElement('span');
@@ -4406,9 +4412,10 @@ function renderMapChooser(items = mapData) {
         return;
     }
 
+    const thumbnails = { eager: [], pending: [] };
     const entriesFragment = document.createDocumentFragment();
     entries.forEach((entry, index) => {
-        entriesFragment.appendChild(createMapChooserCard(entry, index, activeMapId));
+        entriesFragment.appendChild(createMapChooserCard(entry, index, activeMapId, thumbnails));
     });
     mapChooserGrid.appendChild(entriesFragment);
 
@@ -4441,13 +4448,24 @@ function renderMapChooser(items = mapData) {
                 archiveFragment.appendChild(heading);
             }
             previousGroup = group;
-            archiveFragment.appendChild(createMapChooserCard(entry, entries.length + index, activeMapId));
+            archiveFragment.appendChild(createMapChooserCard(entry, entries.length + index, activeMapId, thumbnails));
         });
         archiveGrid.appendChild(archiveFragment);
 
         details.appendChild(archiveGrid);
         mapChooserGrid.appendChild(details);
     }
+    // Native lazy loading can compete with the first three images. Give them a
+    // head start, but don't strand the rest of the gallery on a stalled request.
+    function releaseThumbnails() {
+        clearTimeout(timeout);
+        for (const [image, src] of thumbnails.pending.splice(0)) {
+            if (image.isConnected) image.src = src;
+        }
+    }
+    const timeout = setTimeout(releaseThumbnails, 800);
+    Promise.allSettled(thumbnails.eager).then(releaseThumbnails);
+
     galleryFind.value = history.state?.galleryQuery || '';
     filterGallery();
 }

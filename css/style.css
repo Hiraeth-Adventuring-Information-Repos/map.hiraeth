@@ -1471,6 +1471,11 @@ html.map-interacting #map-blurb {
     transform: scaleX(-1); /* Flip second layer for variety */
 }
 
+/* The hidden viewer needs no cloud texture until a map opens. */
+body.map-chooser-open #map {
+    --cloud-texture-url: none;
+}
+
 :root[data-theme="light"] #map::before {
     content: '';
     background-image: var(--cloud-texture-url, url('../images/clouds.webp'));

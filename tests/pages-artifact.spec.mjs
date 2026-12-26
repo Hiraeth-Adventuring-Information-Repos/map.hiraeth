@@ -29,6 +29,32 @@ test.describe('built routing payloads', () => {
         await expect(hints).toHaveCount(1);
     });
 
+    test('gallery releases later thumbnails even if a preview stalls and restores clouds on entry', async ({ page }) => {
+        await page.emulateMedia({ colorScheme: 'light' });
+        const clouds = [];
+        page.on('request', request => {
+            if (new URL(request.url()).pathname.endsWith('/images/clouds.webp')) clouds.push(request.url());
+        });
+        let resume;
+        const stalled = new Promise(resolve => { resume = resolve; });
+        await page.route('**/maps/castgate.mini.webp*', async route => {
+            await stalled;
+            await route.continue();
+        });
+        const fourth = page.locator('.map-chooser-card-media img').nth(3);
+        try {
+            await page.goto(builtBase + '/?gallery=true', { waitUntil: 'domcontentloaded' });
+            await fourth.waitFor({ state: 'attached' });
+            expect(await fourth.getAttribute('src')).toBeNull();
+            await expect(fourth).toHaveAttribute('src', /mini\.webp/);
+            expect(clouds).toHaveLength(0);
+        } finally {
+            resume();
+        }
+        await page.locator('.map-chooser-card').first().click();
+        await expect.poll(() => clouds.length).toBe(1);
+    });
+
     test('Night Sky works by direct link only on mobile', async ({ page }) => {
         await page.setViewportSize({ width: 375, height: 812 });
         await page.goto(builtBase + '/?gallery=true');
